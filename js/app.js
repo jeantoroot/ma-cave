@@ -4,7 +4,7 @@ import { ic, I, codeBarres } from "./dessin.js";
 import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
 import * as drive from "./drive.js";
 import { lireEtiquette, lireDos, chercher, estimer, synthese, prixDansPages, idees } from "./ia.js";
-import { ressemblances, codes, code13, saitLire } from "./reconnaitre.js";
+import { ressemblances, codes, code13, saitFilmer } from "./reconnaitre.js";
 import { pointer, lieux, bilan, freres } from "./inventaire.js";
 import { suggerer } from "./rangement.js";
 import { habiller } from "./saison.js";
@@ -41,7 +41,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "" };
+const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "", sansCam: 0 };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -75,6 +75,8 @@ async function synchro(geste) {
   pastille();
 }
 // Google exige un geste pour rouvrir la session : on profite du premier toucher, puis des enregistrements.
+// L'onglet « Scanner » ouvre directement l'appareil photo, si l'accès a déjà été donné.
+document.addEventListener("click", async e => { if (!e.target.closest("nav .cam") || !saitFilmer()) return; try { if ((await navigator.permissions.query({ name: "camera" })).state !== "granted") return; } catch { return; } await attendre(60); if (route()[0] === "ajout" && !E.ajout) scanner(); });
 document.addEventListener("click", e => { if (R.fid && navigator.onLine && !drive.connecte() && (!refuse || e.target.closest(".sync")) && !e.target.closest("[data-a=synchro],a[target],input[type=file],label.file,label.shot")) { synchro(true); } }, true);
 
 // Réception : tant que l'appli est à l'écran et utilisée, on regarde toutes les 20 s si l'autre appareil a envoyé quelque chose.
@@ -162,7 +164,7 @@ function codeLu(c) {
 async function photographier(p) {
   const [c] = await codes(await imageDe(p.src)); if (c) { if (parCode(c).length) return codeLu(c); E.code = c; }
   if (!cle() || !navigator.onLine) return cadrer(p, "");
-  const debut = Date.now(), A = E.ajout = { attend: 1, src: p.src, p, w: neuf() }; dessiner();
+  const debut = Date.now(), A = E.ajout = { attend: 1, src: p.src, p, code: E.code, w: neuf() }; dessiner();
   try {
     const l = await lireEtiquette(p.src, cle()); if (E.ajout !== A) return;
     if (!l.n) throw new Error("ia");
@@ -185,15 +187,26 @@ async function photoDos(p, id) {
 const garderForm = () => { const f = $("form[data-f=ajout]"); if (f) noter(f); };
 
 // ---------- Lecteur de codes-barres
-let flux = null;
-/** Ouvre la caméra ; vu(code) est appelé pour chaque code lu deux fois de suite. Le lecteur se ferme si vu() renvoie vrai. */
-async function lecteur(vu) {
-  const d = $("#lecteur"), v = $("#lvid"); $("#lmsg").textContent = "Place le code-barres dans le cadre.";
-  try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } }); } catch { return dit("L'appli n'a pas accès à l'appareil photo. Autorise-le dans le navigateur."); }
-  const f = flux; v.srcObject = f; d.showModal(); await v.play().catch(() => { }); let avant = "";
-  while (flux === f && d.open) { const [c] = await codes(v); if (c && c === avant) { navigator.vibrate?.(60); avant = ""; if (await vu(c)) { fermerLecteur(); return; } await attendre(1200); } else avant = c || ""; await attendre(120); }
+let flux = null, prendre = null;
+/** Ouvre l'appareil photo. vu(code) est appelé pour chaque code lu deux fois de suite ; le lecteur se ferme si vu() renvoie vrai.
+    photo(p), facultatif, reçoit l'image quand on touche le déclencheur : code-barres et étiquette sur le même écran. */
+async function lecteur(vu, photo, message = "Place le code-barres dans le cadre.") {
+  const d = $("#lecteur"), v = $("#lvid"); if (flux) return; $("#lmsg").textContent = message;
+  let f; try { f = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } }); } catch (e) { E.sansCam = e.name || 1; if (route()[0] === "ajout") return dessiner(); return dit(e.name === "NotFoundError" ? "Aucun appareil photo trouvé sur cet appareil." : "L'appli n'a pas accès à l'appareil photo. Autorise-le dans le navigateur."); }
+  flux = f; prendre = photo || null; $("#lphoto").hidden = $("#lgal").hidden = !photo; const piste = f.getVideoTracks()[0]; $("#llampe").hidden = !piste?.getCapabilities?.().torch; $("#llampe").setAttribute("aria-pressed", "false");
+  v.srcObject = f; d.showModal(); await v.play().catch(() => { }); let avant = "";
+  while (flux === f && d.open) { const [c] = await codes(v); if (flux !== f) return; if (c && c === avant) { navigator.vibrate?.(60); avant = ""; if (await vu(c)) { if (flux === f) fermerLecteur(); return; } await attendre(1200); } else avant = c || ""; await attendre(120); }
 }
-function fermerLecteur() { flux?.getTracks().forEach(t => t.stop()); flux = null; $("#lvid").srcObject = null; if ($("#lecteur").open) $("#lecteur").close(); }
+function fermerLecteur() { flux?.getTracks().forEach(t => t.stop()); flux = prendre = null; $("#lvid").srcObject = null; if ($("#lecteur").open) $("#lecteur").close(); }
+// Le geste retour d'Android et la touche Échap ferment la fenêtre sans passer par le bouton : il faut aussi éteindre l'appareil photo.
+$("#lecteur").addEventListener("close", () => { if (!flux || $("#lecteur").open) return; fermerLecteur(); if (route()[0] === "ajout" && E.code) dessiner(); });
+/** Garde seulement ce qui était visible à l'écran, réduit à la taille utile pour lire l'étiquette. */
+function capture(v) {
+  const L = v.videoWidth, H = v.videoHeight, b = v.getBoundingClientRect(), k = Math.max(b.width / L, b.height / H), l = Math.min(L, b.width / k), h = Math.min(H, b.height / k), r = Math.min(1, 1400 / Math.max(l, h)), c = document.createElement("canvas");
+  c.width = Math.round(l * r); c.height = Math.round(h * r); c.getContext("2d").drawImage(v, (L - l) / 2, (H - h) / 2, l, h, 0, 0, c.width, c.height); return { src: c.toDataURL("image/jpeg", .85), w: c.width, h: c.height };
+}
+/** L'écran « Scanner » : un code connu ouvre sa fiche, un code nouveau est retenu en attendant la photo de l'étiquette. */
+const scanner = () => lecteur(c => { if (parCode(c).length) { codeLu(c); return true; } if (E.code !== c) { E.code = c; $("#lmsg").textContent = "Code-barres retenu, ce vin est nouveau. Montre son étiquette et touche le bouton."; } return false; }, photographier, "Montre l'étiquette et touche le bouton. Un code-barres se lit tout seul.");
 
 // ---------- Inventaire : gardé sur cet appareil jusqu'à la fin.
 const garderInv = () => garderReglages({ inv: R.inv });
@@ -330,7 +343,7 @@ const A = {
   invFait() { const i = R.inv; if (!i.faits.includes(i.l)) i.faits.push(i.l); A.invLieux(); }, invAbandon() { const i = R.inv; garderReglages({ inv: null }); dessiner(); dit("Inventaire effacé.", () => garderReglages({ inv: i })); },
   invTape(d) { const m = invPointer(d.id, E.ic?.code); dit(m); }, invOter(d) { const L = lieux(C), i = R.inv, b = C.enCave(d.id).find(b => i.vus[b.id] === i.l); if (b) delete i.vus[b.id]; else { const n = i.plus.findIndex(p => p.w === d.id && p.l === i.l); if (n >= 0) i.plus.splice(n, 1); } garderInv(); dessiner(); }, invAnnuleChoix() { E.ic = null; dessiner(); },
   invCodes() {
-    lecteur(c => { const K = parCode(c).filter(w => C.enCave(w.id).length); if (!K.length) { E.ic = { L: [], code: c }; dessiner(); dit("Code encore inconnu. Trouve ce vin par son nom ou en photo : le code sera retenu."); return true; } const m = invVu(K, c); if (!m) return true; $("#lmsg").textContent = m; return false; });
+    lecteur(c => { const K = parCode(c).filter(w => C.enCave(w.id).length); if (!K.length) { E.ic = { L: [], code: c }; dessiner(); dit("Code encore inconnu. Trouve ce vin par son nom ou en photo : le code sera retenu."); return true; } const m = invVu(K, c); if (!m) return true; $("#lmsg").textContent = m; return false; }, invPhoto, "Montre un code-barres, ou l'étiquette puis touche le bouton.");
   },
   invSortir(d) { const u = C.poser([["bts", { ...etat.bts[d.id], k: "", s: { d: Date.now(), w: "Absente à l'inventaire" } }]]); dessiner(); dit("Sortie de la cave. Elle reste dans le journal.", u); },
   invBouger() {
@@ -374,7 +387,9 @@ const A = {
     if (d.pour === "vin") return lecteur(c => { const w = C.vin(d.id); C.poser([["vins", { ...w, ean: [...new Set([...w.ean, c])] }]]); dessiner(); dit("Code-barres retenu."); return true; });
     if (d.pour === "ajout") { garderForm(); return lecteur(c => { if (E.ajout) E.ajout.code = c; dessiner(); dit("Code-barres retenu."); return true; }); }
     lecteur(c => { codeLu(c); return true; });
-  }, fermerLecteur, oublierCode() { E.code = ""; dessiner(); },
+  }, fermerLecteur() { fermerLecteur(); if (route()[0] === "ajout" && E.code) dessiner(); }, scanner,
+  declencher() { const v = $("#lvid"), f = prendre; if (!f || !v.videoWidth) return; const p = capture(v); fermerLecteur(); f(p); },
+  async lampe(d, b) { const on = b.getAttribute("aria-pressed") !== "true"; try { await flux.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); b.setAttribute("aria-pressed", on); } catch { b.hidden = true; } }, oublierCode() { E.code = ""; dessiner(); },
   trouveOu(d) { retenir(d.id); A.ou(d); }, trouveOuvre(d) { retenir(d.id); aller("sortie-" + d.id); }, trouvePlus(d) { retenir(d.id); E.ajout = null; A.encore(d); }, trouveFiche(d) { retenir(d.id); aller("vin-" + d.id); },
   trouveAn(d) { const w = C.vin(d.id), a = E.ajout, y = a.w.y && a.w.y !== w.y ? a.w.y : 0; E.ajout = { ...a, trouve: null, autre: 1, w: { ...neuf(), n: w.n, c: w.c, r: w.r, cl: w.cl, acc: w.acc, y } }; dernier = ""; dessiner(); },
   trouveNon() { E.ajout.trouve = null; E.ajout.autre = 1; dernier = ""; if (!E.ajout.ph && !E.ajout.lu) { E.code = E.ajout.code; E.ajout = null; } dessiner(); },
@@ -521,6 +536,7 @@ document.addEventListener("input", e => { const t = e.target; if (t.id === "iq")
 document.addEventListener("change", async e => {
   const t = e.target; if (t.dataset.nc) { const r = C.casier(t.dataset.nc), n = t.value.trim(); if (r && n && n !== r.n) C.poser([["cas", { ...r, n }]]); else if (r) t.value = r.n; } if (t.dataset.th) { const [id, y] = t.dataset.th.split(":"), r = C.casier(id), th = Array.from({ length: r.rows }, (_, i) => r.th[i] || ""); th[y] = t.value; C.poser([["cas", { ...r, th }]]); dessiner(); return; } if (t.id === "tri") { E.tri = t.value; X.liste(); } if (t.type !== "file") return; const f = t.files[0], id = t.id; t.value = ""; if (!f) return;
   if (t.dataset.dos !== undefined) { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoDos(p, t.dataset.dos); }
+  if (id === "lfic") { const g = prendre; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } fermerLecteur(); return g?.(p); }
   if (id === "invp") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return invPhoto(p); }
   if (id.startsWith("imp")) return importer(f); let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } if (id === "lab") cadrer(p, t.dataset.id); else photographier(p);
 });
