@@ -36,8 +36,8 @@ function propre(t, id, r) {
   const u = nb(r.u, 1e14) || 1;
   if (r.del) { return { id, del: 1, u }; }
   if (t === "vins") return {
-    // « ta » (mots personnels) se place avant « n » : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
-    id, u, ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
+    // « te » (cépages estimés) et « ta » (mots personnels) se placent avant « n » : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
+    id, u, ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
     f: nb(r.f, 2300), t: nb(r.t, 2300), fe: ["moi", "web", "est", "dos"].includes(r.fe) ? r.fe : "", fx: txt(r.fx, 400),
     fs: (Array.isArray(r.fs) ? r.fs : []).slice(0, 6).map(s => ({ t: txt(s?.t, 120), u: lien(s?.u) })).filter(s => s.u),
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
@@ -117,7 +117,7 @@ export function csv(C) {
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep, w.tk?.deg, w.vg?.nom, w.ta?.join(", "), w.f || "", w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, w.ta?.join(", "), w.f || "", w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }
@@ -130,6 +130,11 @@ export function completer(etat, brut) {
     for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || w.u === 1 && k !== "b")) n[k] = x[k]; // u = 1 : fiche importée, jamais retouchée
     if (x.ph && !w.ph) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // image trouvée en ligne : jamais à la place d'une photo
     if (!n.acc.length) n.acc = x.acc;
+    // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.
+    if (x.tk.cep && (!w.tk?.cep || w.te && !x.te)) { n.tk = { ...n.tk, cep: x.tk.cep }; n.te = x.te; }
+    const vides = (a, b) => Object.fromEntries(Object.keys(b).map(k => [k, a?.[k] || b[k]])), change = (a, b) => Object.keys(b).some(k => b[k] !== (a?.[k] || "")), tk = vides(n.tk, x.tk), vg = vides(n.vg, x.vg);
+    if (change(w.tk, tk) || change(w.vg, vg)) { Object.assign(n, { tk, vg }); n.fo ||= x.fo; if (!n.fk && x.fk) n.fk = x.fk; }
+    if (!n.sav?.length && x.sav.length) n.sav = x.sav;
     const neufs = (x.h || []).filter(p => !(n.h || []).some(q => q.d === p.d && q.s === p.s || q.u && q.u === p.u && q.v === p.v)); if (neufs.length) n.h = [...(n.h || []), ...neufs].sort((a, b) => a.d - b.d);
     if (!n.fs.length) n.fs = x.fs;
     if (x.t && !["moi", "web", "dos"].includes(w.fe) && (!w.t || x.fe === "web")) Object.assign(n, { f: x.f, t: x.t, fe: x.fe, fx: x.fx, fs: x.fs });

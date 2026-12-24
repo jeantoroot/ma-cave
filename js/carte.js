@@ -7,7 +7,7 @@ export function nettoyer(d) {
   const f = an(d.f), t = an(d.t);
   return { n: txt(d.n, 160), y: an(d.y), c: Object.hasOwn(COUL, d.c) ? d.c : "", r: txt(d.r, 80), cep: txt(d.cep, 120), srv: txt(d.srv, 30), f: f && t >= f ? f : 0, t: f && t >= f ? t : 0, est: d.est ? 1 : 0, acc: (Array.isArray(d.acc) ? d.acc : []).map(x => txt(x, 60)).filter(Boolean).slice(0, 3), m: txt(d.m, 240), e: [1, 2, 3, 4, 5].includes(d.e) ? d.e : 0 };
 }
-export const depuis = (w, plats, m, e) => nettoyer({ n: w.n, y: w.y, c: w.c, r: w.tk?.app || w.r, cep: w.tk?.cep, srv: w.tk?.srv, f: w.f, t: w.t, est: !["moi", "dos", "web"].includes(w.fe), acc: plats, m, e });
+export const depuis = (w, plats, m, e) => nettoyer({ n: w.n, y: w.y, c: w.c, r: w.tk?.app || w.r, cep: w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, srv: w.tk?.srv, f: w.f, t: w.t, est: !["moi", "dos", "web"].includes(w.fe), acc: plats, m, e });
 /** Les informations sont dans le lien lui-même, après le # : elles ne passent par aucun serveur. */
 export function coder(d) {
   const court = Object.fromEntries(Object.entries(nettoyer(d)).filter(([, v]) => Array.isArray(v) ? v.length : v));

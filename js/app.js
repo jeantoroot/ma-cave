@@ -10,6 +10,7 @@ import { suggerer } from "./rangement.js";
 import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
 import { lireRelais, nouveauJeton, script, appeler, pages, PANNES } from "./relais.js";
+import { deduire } from "./appellations.js";
 import { depuis, coder, dessinerCarte } from "./carte.js";
 import { exemple } from "./exemple.js";
 import { detourer, contourValable } from "./photo.js";
@@ -235,15 +236,17 @@ async function lireEnAttente() {
     for (const w of C.vins().filter(w => w.todo && w.ph)) {
       const l = await lireEtiquette(w.ph, cle()), i = new Image(); i.src = w.ph; await i.decode(); const net = await decoupe({ src: w.ph, w: i.width, h: i.height }, l.contour), a = C.vin(w.id); if (!a?.todo) continue;
       if (!l.n) { C.poser([["vins", { ...a, n: "Étiquette illisible", todo: 0 }]]); continue; }
-      C.poser([["vins", { ...a, n: l.n, y: l.y, c: l.c, r: l.r, cl: l.cl, acc: l.acc, ...(net ? { ph: net, pf: 1 } : {}), todo: 0 }]]); ficheAuto(w.id); dit("Étiquette lue : " + l.n); if (!saisie()) dessiner();
+      C.poser([["vins", { ...a, n: l.n, y: l.y, c: l.c, r: l.r, cl: l.cl, acc: l.acc, tk: l.tk, vg: l.vg, ...(net ? { ph: net, pf: 1 } : {}), todo: 0 }]]); ficheAuto(w.id); dit("Étiquette lue : " + l.n); if (!saisie()) dessiner();
     }
   } catch { } finally { lecture = false; }
 }
 
 // ---------- Apogée et prix
+/** Ce que l'appli sait déjà sans rien demander : les autres fiches de la cave, puis le nom du vin et son appellation. */
+const enrichir = w => deduire(heriter(w, connus()));
 async function completer(id) {
   // D'abord ce que la cave sait déjà, sans rien demander à personne.
-  const u = C.vin(id), w = heriter(u, connus()); if (JSON.stringify(w) !== JSON.stringify(u)) C.poser([["vins", w]]);
+  const u = C.vin(id), w = enrichir(u); if (JSON.stringify(w) !== JSON.stringify(u)) C.poser([["vins", w]]);
   const conf = lireRelais(etat.reg.rl?.v); let r, panne = "";
   // Relais d'abord. Sinon, recherche de Google si la clé y a droit (refus retenu un mois). Sinon, avis de l'IA.
   if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; panne = PANNES[e.relais] || PANNES.panne; } if (L?.length) r = await synthese(w, L, cle()); }
@@ -255,6 +258,8 @@ async function completer(id) {
   // Ce qui a été saisi à la main n'est jamais remplacé.
   if (r.fk && plein(r.fiche.tk)) n.fk = r.fk;
   if (plein(r.fiche.tk) || plein(r.fiche.vg) || r.fiche.sav.length) Object.assign(n, { tk: garde(a.tk, r.fiche.tk), vg: garde(a.vg, r.fiche.vg), sav: a.sav?.length ? a.sav : r.fiche.sav, fo: r.src.length ? "web" : "est" });
+  // De vrais cépages remplacent ceux qui étaient seulement habituels pour l'appellation.
+  const cep = r.fiche.tk.cep; if (cep && !r.te && a.te) { n.tk = { ...n.tk, cep }; n.te = 0; } else if (cep && !a.tk.cep) n.te = r.te ? 1 : 0;
   n.fs = r.src.length && (r.web || !conf) ? r.src : r.lus?.length && n.fe === "est" ? r.lus : a.fs; if (conf) { n.fo = a.fo === "web" ? "web" : "est"; if (!panne) n.fw = Date.now(); } n.fo ||= "est";
   // Affiché à part, avec sa page. Les prix notés par l'utilisateur ne bougent pas.
   if (r.prix && (r.prixSrc || r.src[0])) { const p = r.prixSrc || r.src[0]; n.px = { v: r.prix, d: Date.now(), s: p.t, u: p.u, y: r.prixAn || 0 }; }
@@ -269,12 +274,26 @@ async function chercherPrix(id) {
   const p = L.length ? await prixDansPages(w, L, cle()) : null, a = C.vin(id); if (!a) return null;
   C.poser([["vins", { ...a, pd: Date.now(), ...(p ? { px: { ...p, d: Date.now() } } : {}) }]]); return { p };
 }
-/** À l'ajout d'un vin, l'IA remplit la fiche en silence. Sans réseau ou quota atteint, elle reste dans « fiches à compléter ». */
-let suiteAuto = Promise.resolve();
+/** À l'ajout d'un vin, la fiche se remplit en silence : d'abord sans réseau, puis avec l'IA.
+    Si l'IA n'est pas disponible, le vin attend dans R.suite et l'appli réessaie d'elle-même. */
 function ficheAuto(id) {
-  const w = C.vin(id); if (!w || w.todo) return; const h = heriter(w, connus()); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
-  if (!cle() || !navigator.onLine || R.demo) return; const ici = () => route().join("-") === "vin-" + id && !saisie();
-  suiteAuto = suiteAuto.then(async () => { if (!C.vin(id) || C.vin(id).fo) return; E.auto = id; if (ici()) dessiner(); try { await completer(id); } finally { E.auto = ""; if (ici()) dessiner(); } }).catch(e => console.warn("fiche", e.message));
+  const w = C.vin(id); if (!w || w.todo) return; const h = enrichir(w); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
+  if (R.demo) return; garderReglages({ suite: [...(R.suite || []).filter(x => x.id !== id), { id, n: 0 }].slice(-200) }); if (R.suiteApres > Date.now() + 2 * 6e4) return; garderReglages({ suiteApres: 0 }); viderSuite();
+}
+let enCours = false;
+async function viderSuite() {
+  if (enCours || E.lot || R.demo || !cle() || !navigator.onLine || R.suiteApres > Date.now()) return; enCours = true;
+  const retirer = id => garderReglages({ suite: (R.suite || []).filter(x => x.id !== id) }), plusTard = min => garderReglages({ suiteApres: Date.now() + min * 6e4 });
+  try {
+    while (R.suite?.length && navigator.onLine && !E.lot && cle()) {
+      const x = R.suite[0], id = x.id, w = C.vin(id), ici = () => route().join("-") === "vin-" + id && !saisie(); if (!w || w.fo && !x.n) { retirer(id); continue; }
+      x.n++; garderReglages({ suite: R.suite }); E.auto = id; if (ici()) dessiner(); let e = null, r = null; try { r = await completer(id); } catch (y) { e = y; } E.auto = "";
+      // Cinq essais au plus par vin. Une coupure de réseau ne compte pas.
+      if (!e && !r?.panne || x.n >= 5 && e?.message !== "reseau") retirer(id); else if (e?.message === "reseau") { x.n--; garderReglages({ suite: R.suite }); }
+      if (ici()) dessiner(); if (e || r?.panne) { console.warn("fiche", e?.message || r.panne); plusTard({ minute: 2, reseau: 1, cle: 60, jour: 180 }[e?.message] || 30); break; }
+      if (R.suite.length) await attendre(7000);
+    }
+  } finally { enCours = false; E.auto = ""; }
 }
 
 /** Champs changés sur la fiche, avec leur nom. */
@@ -284,7 +303,7 @@ const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t], ...Ob
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
 const lireForm = (f, w = {}) => {
   const d = Object.fromEntries(new FormData(f)); let a = nombre(d.f) || nombre(d.t), b = nombre(d.t) || nombre(d.f); if (a > b) [a, b] = [b, a]; const m = nombre(d.m);
-  return { ...w, n: d.n.trim(), y: nombre(d.y), c: d.c, r: d.r.trim(), b: nombre(d.b), cl: nombre(d.cl) || 75, ...(a !== (w.f || 0) || b !== (w.t || 0) ? { f: a, t: b, fe: b ? "moi" : "", fx: "" } : {}), ...(d.app !== undefined ? { tk: { app: d.app, cep: d.cep, deg: d.deg, srv: d.srv, car: d.car }, vg: { nom: d.vn, com: d.vc, txt: d.vt, url: d.vu }, sav: d.sav.split("\n").map(x => x.trim()).filter(Boolean) } : {}), h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] };
+  return { ...w, n: d.n.trim(), y: nombre(d.y), c: d.c, r: d.r.trim(), b: nombre(d.b), cl: nombre(d.cl) || 75, ...(a !== (w.f || 0) || b !== (w.t || 0) ? { f: a, t: b, fe: b ? "moi" : "", fx: "" } : {}), ...(d.deg !== undefined ? { te: d.cep.trim() === w.tk?.cep ? w.te : 0, tk: { app: d.app, cep: d.cep, deg: d.deg, srv: d.srv, car: d.car }, vg: { nom: d.vn, com: d.vc, txt: d.vt, url: d.vu }, sav: d.sav.split("\n").map(x => x.trim()).filter(Boolean) } : d.app !== undefined ? { tk: { ...w.tk, app: d.app, cep: d.cep }, vg: { ...w.vg, nom: d.vn } } : {}), h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] };
 };
 const telecharger = (nom, texte, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([texte], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); };
 const date = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
@@ -393,7 +412,7 @@ const A = {
   declencher() { const v = $("#lvid"), f = prendre; if (!f || !v.videoWidth) return; const p = capture(v); fermerLecteur(); f(p); },
   async lampe(d, b) { const on = b.getAttribute("aria-pressed") !== "true"; try { await flux.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); b.setAttribute("aria-pressed", on); } catch { b.hidden = true; } }, oublierCode() { E.code = ""; dessiner(); },
   trouveOu(d) { retenir(d.id); A.ou(d); }, trouveOuvre(d) { retenir(d.id); aller("sortie-" + d.id); }, trouvePlus(d) { retenir(d.id); E.ajout = null; A.encore(d); }, trouveFiche(d) { retenir(d.id); aller("vin-" + d.id); },
-  trouveAn(d) { const w = C.vin(d.id), a = E.ajout, y = a.w.y && a.w.y !== w.y ? a.w.y : 0; E.ajout = { ...a, trouve: null, autre: 1, w: { ...neuf(), n: w.n, c: w.c, r: w.r, cl: w.cl, acc: w.acc, y } }; dernier = ""; dessiner(); },
+  trouveAn(d) { const w = C.vin(d.id), a = E.ajout, y = a.w.y && a.w.y !== w.y ? a.w.y : 0; E.ajout = { ...a, trouve: null, autre: 1, w: { ...neuf(), n: w.n, c: w.c, r: w.r, cl: w.cl, acc: w.acc, tk: { app: w.tk?.app || "" }, vg: { ...w.vg }, y } }; dernier = ""; dessiner(); },
   trouveNon() { E.ajout.trouve = null; E.ajout.autre = 1; dernier = ""; if (!E.ajout.ph && !E.ajout.lu) { E.code = E.ajout.code; E.ajout = null; } dessiner(); },
   proposerThemes() { const T = repartir(C.casiers(), C.enCave().map(b => C.vin(b.w))), u = C.poser(T.map(([id, th]) => ["cas", { ...C.casier(id), th }])); dessiner(); dit("Rangées réparties par famille. Change ce que tu veux.", u); },
   toutPlacer() {
@@ -491,13 +510,13 @@ const F = {
   },
   note(f) { const b = etat.bts[f.dataset.id]; C.poser([["bts", { ...b, s: { ...b.s, ...Object.fromEntries(new FormData(f)) } }]]); aller("journal"); },
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
-  cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); },
+  cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); garderReglages({ suiteApres: 0 }); viderSuite(); },
   lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
   mot(f) { const w = C.vin(f.dataset.id), v = $("#motv").value.trim(); if (!w || !v) return; const m = motsConnus(C.vins()).find(x => norm(x) === norm(v)) || v; if (!(w.ta || []).includes(m)) C.poser([["vins", { ...w, ta: [...(w.ta || []), m] }]]); dessiner(); $("#motv")?.focus(); },
   champ(f) {
     const w = C.vin(f.dataset.id), k = f.dataset.k, v = $("#chv").value.trim(); if (!w) return; E.champ = "";
     if (k === "vu") { let x = v && !/^https?:\/\//i.test(v) ? "https://" + v : v.replace(/^http:/i, "https:"); try { if (x && !new URL(x).hostname.includes(".")) throw 0; } catch { E.champ = "vu"; return dit("Cette adresse ne ressemble pas à un site. Exemple : domaine-exemple.fr"); } const u = C.poser([["vins", { ...w, vg: { ...w.vg, url: x } }]]); document.activeElement?.blur(); dessiner(); return dit("Site enregistré.", u); }
-    const u = C.poser([["vins", k === "r" ? { ...w, r: v } : k === "vn" ? { ...w, vg: { ...w.vg, nom: v } } : { ...w, tk: { ...w.tk, [k]: v } }]]); document.activeElement?.blur(); dessiner(); dit("Fiche mise à jour.", u);
+    const u = C.poser([["vins", k === "r" ? { ...w, r: v } : k === "vn" ? { ...w, vg: { ...w.vg, nom: v } } : { ...w, ...(k === "cep" ? { te: 0 } : {}), tk: { ...w.tk, [k]: v } }]]); document.activeElement?.blur(); dessiner(); dit("Fiche mise à jour.", u);
   },
   ean(f) {
     const w = C.vin(f.dataset.id), c = code13($("#eanv").value.replace(/\D/g, "")); if (!c) return dit("Ce numéro ne correspond pas à un code-barres. Vérifie les 13 chiffres."); const u = C.poser([["vins", { ...w, ean: [...new Set([...w.ean, c])] }]]); document.activeElement?.blur(); dessiner(); dit("Code-barres ajouté.", u);
@@ -575,12 +594,13 @@ function accepter(lien) {
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
 addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.champ = E.mots = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
-addEventListener("online", () => { lireEnAttente(); synchro(false); }); addEventListener("offline", pastille);
+setInterval(() => { if (!document.hidden) viderSuite(); }, 6e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) viderSuite(); });
+addEventListener("online", () => { lireEnAttente(); viderSuite(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });
 
 // ---------- Démarrage
 try { const l = await lireLocal(); if (l) fusionner(etat, l); } catch { dit("Le stockage de ce navigateur est bloqué : rien ne sera gardé."); }
-habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); lireEnAttente(); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
+habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); lireEnAttente(); setTimeout(viderSuite, 3000); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
 // Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
   let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;
