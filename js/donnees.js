@@ -32,16 +32,16 @@ function propre(t, id, r) {
   if (r.del) { return { id, del: 1, u }; }
   if (t === "vins") return {
     id, u, n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
-    f: nb(r.f, 2300), t: nb(r.t, 2300), fe: ["moi", "web", "est"].includes(r.fe) ? r.fe : "", fx: txt(r.fx, 400),
+    f: nb(r.f, 2300), t: nb(r.t, 2300), fe: ["moi", "web", "est", "dos"].includes(r.fe) ? r.fe : "", fx: txt(r.fx, 400),
     fs: (Array.isArray(r.fs) ? r.fs : []).slice(0, 6).map(s => ({ t: txt(s?.t, 120), u: lien(s?.u) })).filter(s => s.u),
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14) } : null, h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80) })).filter(p => p.d && p.v),
     acc: (Array.isArray(r.acc) ? r.acc : []).slice(0, 3).map(a => txt(a, 80)),
     tk: fiche(r.tk, { app: 80, cep: 120, deg: 20, srv: 30, car: 80 }), vg: { ...fiche(r.vg, { nom: 100, com: 80, txt: 600 }), url: lien(r.vg?.url) }, sav: (Array.isArray(r.sav) ? r.sav : []).slice(0, 3).map(a => txt(a, 300)).filter(Boolean), fo: ["web", "est"].includes(r.fo) ? r.fo : "",
-    ph: /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(r.ph || "") ? r.ph : "", pf: r.pf ? 1 : 0, todo: r.todo ? 1 : 0 };
+    ph: /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(r.ph || "") ? r.ph : "", pf: r.pf ? 1 : 0, ean: (Array.isArray(r.ean) ? r.ean : []).map(String).filter(c => /^\d{13}$/.test(c)).slice(0, 6), dos: fiche(r.dos, { cep: 120, deg: 20, srv: 60, gar: 160, txt: 500 }), todo: r.todo ? 1 : 0 };
   if (t === "bts") return { id, u, w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
     s: r.s ? { d: nb(r.s.d, 1e14) || 1, w: txt(r.s.w, 30), n: Math.min(5, nb(r.s.n)), o: txt(r.s.o, 40), p: txt(r.s.p, 80), c: txt(r.s.c, 600) } : null };
   if (t === "cas") return { id, u, ...(r.zone ? { zone: 1 } : {}), n: txt(r.n, 40), cols: Math.min(14, Math.ceil(nb(r.cols))) || 6, rows: Math.min(20, Math.ceil(nb(r.rows))) || 3,
-    mat: ["metal", "plastique", "bois"].includes(r.mat) ? r.mat : "metal", x: nb(r.x, 200), y: nb(r.y, 200) };
+    mat: ["metal", "plastique", "bois"].includes(r.mat) ? r.mat : "metal", x: nb(r.x, 200), y: nb(r.y, 200), th: (Array.isArray(r.th) ? r.th : []).slice(0, 20).map(t => txt(t, 10)) };
   if (id === "ia" || id === "pk") return { id, u, v: txt(r.v, 200) }; // clés Gemini et sélecteur de fichiers
 }
 
@@ -107,4 +107,18 @@ export function csv(C) {
     L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep, w.tk?.deg, w.vg?.nom, w.f || "", w.t || "", w.b || "", valeur(w) || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
+}
+
+/** Complète des fiches existantes sans écraser ce qui a été saisi ou trouvé en ligne. Renvoie les fiches à enregistrer. */
+export function completer(etat, brut) {
+  const d = lire({ ...brut, reg: {}, bts: {}, cas: {} }), R = [];
+  for (const x of Object.values(d.vins)) {
+    const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
+    for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || w.u === 1 && k !== "b")) n[k] = x[k]; // u = 1 : fiche importée, jamais retouchée
+    if (!n.acc.length) n.acc = x.acc;
+    if (!n.fs.length) n.fs = x.fs;
+    if (x.t && !["moi", "web", "dos"].includes(w.fe) && (!w.t || x.fe === "web")) Object.assign(n, { f: x.f, t: x.t, fe: x.fe, fx: x.fx, fs: x.fs });
+    if (JSON.stringify(n) !== JSON.stringify(w)) R.push(["vins", n]);
+  }
+  return R;
 }

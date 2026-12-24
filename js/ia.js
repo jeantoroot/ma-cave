@@ -40,6 +40,19 @@ contour : six points du bord de l'étiquette principale, dans cet ordre : coin h
     acc: (d.accords || []).slice(0, 3).map(a => s(a).slice(0, 80)), contour: c };
 }
 
+/** Étiquette arrière : seulement ce qui y est écrit. */
+export async function lireDos(photo, cle) {
+  const T = "STRING", v = (x, n) => s(x ?? "").trim().slice(0, n);
+  const { d } = await demander(LECTURE, cle, {
+    contents: [{ parts: [{ inline_data: { mime_type: photo.slice(5, photo.indexOf(";")), data: photo.split(",")[1] } }, {
+      text: `Voici l'étiquette arrière d'une bouteille de vin. Relève seulement ce qui y est écrit, en français, et laisse vide tout le reste : n'invente et ne déduis rien.
+cepages. degre : le nombre seul. service : température ou carafage conseillés. garde : la phrase sur la garde ou l'apogée. de et a : premières et dernières années conseillées si des années sont écrites, sinon 0. accords : plats conseillés, trois au plus, courts. texte : ce qui est intéressant sur le vin ou le domaine, en deux phrases courtes, sans publicité. code : les chiffres imprimés sous le code-barres.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["cepages", "degre", "service", "garde", "de", "a", "accords", "texte", "code"], properties: { cepages: { type: T }, degre: { type: T }, service: { type: T }, garde: { type: T }, de: { type: "INTEGER" }, a: { type: "INTEGER" }, accords: { type: "ARRAY", items: { type: T } }, texte: { type: T }, code: { type: T } } } }
+  }, 15e3);
+  const f = n(d.de), t = n(d.a), ok = t > 1950 && t < 2150 && (!f || f <= t);
+  return { dos: { cep: v(d.cepages, 120), deg: v(d.degre, 20), srv: v(d.service, 60), gar: v(d.garde, 160), txt: v(d.texte, 500) }, f: ok ? f || t : 0, t: ok ? t : 0, acc: (Array.isArray(d.accords) ? d.accords : []).slice(0, 3).map(a => v(a, 80)).filter(Boolean), code: v(d.code, 30) };
+}
+
 export async function chercher(w, cle) {
   const { d, g } = await demander(RECHERCHE, cle, {
     contents: [{ parts: [{ text: `Cherche sur le web des informations sur ce vin précis : « ${w.n} », ${w.y ? "millésime " + w.y : "sans millésime"}${w.r ? ", " + w.r : ""}.

@@ -6,7 +6,8 @@ export const ic = (d, x = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="c
 export const I = {
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', wine: '<path d="M10 2h4v6c0 2 3 3 3 6v8H7v-8c0-3 3-4 3-6zM7 15h10"/>', cam: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/>',
   rack: '<path d="M3 3v18M21 3v18M3 11c3 3 6 3 9 0 3 3 6 3 9 0M3 19c3 3 6 3 9 0 3 3 6 3 9 0"/>', book: '<path d="M5 3h14v18H5zM9 8h6M9 12h6"/>',
-  gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>'
+  regle: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/><circle cx="12" cy="12" r="6.6"/>'
 };
 export const ETOILE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.2 6.7.8-5 4.6 1.4 6.7-6-3.4-6 3.4 1.4-6.7-5-4.6 6.7-.8z"/></svg>';
 

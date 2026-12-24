@@ -80,3 +80,8 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;margin:10p
 html{scroll-padding-bottom:120px}
 .rack{display:grid;gap:14px}.card .chip{background:var(--bg)}.card .chip[aria-pressed=true]{background:var(--wine);color:#fff}.card .step button{background:var(--bg)}.card .btn.danger{background:#b3261e;color:#fff}
 .zone{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+#lecteur{width:min(94vw,520px)}#lecteur video{display:block;width:100%;height:min(56dvh,420px);object-fit:cover;border-radius:12px;background:#000}#lecteur p{margin:12px 0;font-weight:600}
+.trouve{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px}.trouve>svg{height:120px;width:44px}
+.rang{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
+.cherche{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.cherche .btn{padding-inline:14px}.hero .card .small{color:var(--soft)}.hero .card p{color:inherit}
+#toast{overflow-wrap:anywhere}#toast button{flex:none}

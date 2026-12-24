@@ -1,9 +1,11 @@
-import { creerCave, lire, ecrire, csv, uid, vide, valeur, fusionner } from "./donnees.js";
+import { creerCave, lire, ecrire, csv, uid, vide, valeur, fusionner, completer as completerFiches } from "./donnees.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I } from "./dessin.js";
 import { ecrans, pl } from "./ecrans.js";
 import * as drive from "./drive.js";
-import { lireEtiquette, chercher } from "./ia.js";
+import { lireEtiquette, lireDos, chercher } from "./ia.js";
+import { ressemblances, codes, code13, saitLire } from "./reconnaitre.js";
+import { repartir, toutPlacer } from "./rangement.js";
 import { detourer, contourValable } from "./photo.js";
 
 const $ = s => document.querySelector(s), attendre = ms => new Promise(r => setTimeout(r, ms));
@@ -11,7 +13,7 @@ const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La co
 const dire = e => MSG[e?.message] || (e instanceof SyntaxError ? MSG.format : "Quelque chose n'a pas marché. Réessaie.");
 
 // ---------- État
-const E = { humeur: "fete", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "" };
+const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "" };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -61,7 +63,7 @@ function dessiner() {
   if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; peindre(f); } }
   const onglet = { vin: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", reglage: "cave", choisir: "cave", note: "journal", cadrer: "ajout", reglages: "" }[v] ?? v;
-  $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Ajouter", "cam"], ["cave", "Cave", "rack"], ["journal", "Journal", "book"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
+  $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["journal", "Journal", "book"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   scrollTo(0, h === dernier ? y : 0);
   const o = $(".ring"); if (v === "casier" && o) { const b = o.getBoundingClientRect(); if (b.bottom > innerHeight - 300 || b.top < 0) scrollBy(0, b.top - (innerHeight - 300) / 2); }
@@ -95,16 +97,52 @@ function ajuster() { const f = $("#crop"), c = E.cadre; if (!f || !c) return; co
 const cadrer = (p, id) => { E.cadre = { ...p, z: 1, x: 0, y: 0, id }; aller("cadrer"); };
 const cle = () => etat.reg.ia?.v, neuf = () => ({ n: "", y: 0, c: "", r: "", f: 0, t: 0, b: 0, cl: 75 });
 
+/** Tous les vins connus, même ceux qui ont été bus. */
+const connus = () => { const S = new Set(C.toutes().map(b => b.w)); return [...S].map(C.vin).filter(w => w && !w.todo); };
+const parCode = c => c ? connus().filter(w => w.ean.includes(c)) : [];
+const imageDe = async src => { const i = new Image(); i.src = src; await i.decode(); return i; };
+/** Code-barres lu : le vin est connu, ou bien on retient le code pour la photo qui suit. */
+function codeLu(c) {
+  const L = parCode(c); E.code = L.length ? "" : c;
+  if (L.length) { E.ajout = { w: neuf(), code: c, trouve: L.map(w => w.id) }; dernier = ""; }
+  if (route()[0] === "ajout") dessiner(); else aller("ajout");
+}
 async function photographier(p) {
+  const [c] = await codes(await imageDe(p.src)); if (c) { if (parCode(c).length) return codeLu(c); E.code = c; }
   if (!cle() || !navigator.onLine) return cadrer(p, "");
   const debut = Date.now(), A = E.ajout = { attend: 1, src: p.src, p, w: neuf() }; dessiner();
   try {
     const l = await lireEtiquette(p.src, cle()); if (E.ajout !== A) return;
     if (!l.n) throw new Error("ia");
     const secs = Math.max(1, Math.round((Date.now() - debut) / 1000)), brut = await carre(p, l.contour), net = await decoupe(p, l.contour);
-    if (E.ajout !== A) return; const { contour, ...w } = l; Object.assign(A, { attend: 0, lu: 1, secs, brut, net, ph: net || brut, pf: !!net, w: { ...A.w, ...w } }); dernier = ""; dessiner();
+    if (E.ajout !== A) return; const { contour, ...w } = l; Object.assign(A, { attend: 0, lu: 1, secs, brut, net, ph: net || brut, pf: !!net, code: E.code, trouve: ressemblances(l, connus()).map(w => w.id), w: { ...A.w, ...w } }); dernier = ""; dessiner();
   } catch (e) { if (E.ajout !== A) return; E.ajout = null; dit(dire(e)); cadrer(p, ""); }
 }
+/** Photo du dos : code-barres lu sur l'appareil, texte lu par l'IA. id : fiche existante, sinon l'ajout en cours. */
+async function photoDos(p, id) {
+  const A = id ? null : E.ajout; if (!id && !A) return; let [c] = await codes(await imageDe(p.src)), d = null, m = "";
+  if (A) { A.dos = "cours"; garderForm(); dessiner(); } else dit("Lecture du dos…");
+  if (cle() && navigator.onLine) try { d = await lireDos(p.src, cle()); c ||= code13(d.code); } catch (e) { m = dire(e); }
+  const w = A ? A.w : C.vin(id); if (!w || A && E.ajout !== A) return;
+  const n = { ...w, ean: [...new Set([...(w.ean || []), ...(c ? [c] : [])])] };
+  if (d) { if (Object.values(d.dos).some(Boolean)) n.dos = d.dos; if (d.acc.length) n.acc = d.acc; if (d.t && !["moi", "web"].includes(w.fe)) Object.assign(n, { f: d.f, t: d.t, fe: "dos", fx: "" }); }
+  const lu = [c && "code-barres", d && Object.values(d.dos).some(Boolean) && "infos du dos"].filter(Boolean); m ||= lu.length ? "Retenu : " + lu.join(" et ") + "." : "Rien de lisible au dos. Rapproche-toi et réessaie.";
+  if (!A) { const u = lu.length && C.poser([["vins", n]]); dessiner(); return dit(m, u || undefined); }
+  garderForm(); A.dos = lu.length ? "lu" : ""; A.w = n; if (c) A.code = c; if (d?.t && brouillon && !brouillon.v.t) Object.assign(brouillon.v, { f: n.f, t: n.t }); dessiner(); dit(m);
+}
+const garderForm = () => { const f = $("form[data-f=ajout]"); if (f) noter(f); };
+
+// ---------- Lecteur de codes-barres
+let flux = null;
+/** Ouvre la caméra ; vu(code) est appelé pour chaque code lu deux fois de suite. Le lecteur se ferme si vu() renvoie vrai. */
+async function lecteur(vu) {
+  const d = $("#lecteur"), v = $("#lvid"); $("#lmsg").textContent = "Place le code-barres dans le cadre.";
+  try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } }); } catch { return dit("L'appli n'a pas accès à l'appareil photo. Autorise-le dans le navigateur."); }
+  const f = flux; v.srcObject = f; d.showModal(); await v.play().catch(() => { }); let avant = "";
+  while (flux === f && d.open) { const [c] = await codes(v); if (c && c === avant) { navigator.vibrate?.(60); avant = ""; if (await vu(c)) { fermerLecteur(); return; } await attendre(1200); } else avant = c || ""; await attendre(120); }
+}
+function fermerLecteur() { flux?.getTracks().forEach(t => t.stop()); flux = null; $("#lvid").srcObject = null; if ($("#lecteur").open) $("#lecteur").close(); }
+
 /** Étiquettes photographiées sans réseau. */
 let lecture = false;
 async function lireEnAttente() {
@@ -121,7 +159,7 @@ async function lireEnAttente() {
 // ---------- Apogée et prix
 async function completer(id) {
   const w = C.vin(id), r = await chercher(w, cle()), a = C.vin(id); if (!a) return null; const n = { ...a };
-  if (r.t && a.fe !== "moi" && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, fe: r.web ? "web" : "est", fx: r.x });
+  if (r.t && !["moi", "dos"].includes(a.fe) && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, fe: r.web ? "web" : "est", fx: r.x });
   // Ce qui a été saisi à la main n'est jamais remplacé.
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
   if (plein(r.fiche.tk) || plein(r.fiche.vg) || r.fiche.sav.length) Object.assign(n, { tk: garde(a.tk, r.fiche.tk), vg: garde(a.vg, r.fiche.vg), sav: a.sav?.length ? a.sav : r.fiche.sav, fo: r.src.length ? "web" : "est" });
@@ -140,19 +178,21 @@ const telecharger = (nom, texte, type) => { const a = document.createElement("a"
 const date = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
 const bouteilles = (w, n) => Array.from({ length: n }, () => ["bts", { id: uid(), w, k: "", s: null }]);
 const ranger = ids => { if (!ids.length) return; E.porte = { b: ids[0], file: ids.slice(1) }; E.ring = ""; E.lum = E.oq = ""; aller("cave"); };
-function ajouter(w, q) { const id = uid(), B = bouteilles(id, q); C.poser([["vins", { ...w, id }], ...B]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); }
+function ajouter(w, q) { const id = uid(); w = { ...w, ean: [...new Set([...(w.ean || []), ...(E.ajout?.code || E.code ? [E.ajout?.code || E.code] : [])])] }; E.code = ""; const B = bouteilles(id, q); C.poser([["vins", { ...w, id }], ...B]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); }
 /** Range la bouteille en main, puis passe à la suivante. */
 function poserIci(k) {
   const p = E.porte, z = C.casier(k.split(":")[0]); C.poser([["bts", { ...etat.bts[p.b], k }]]);
   if (p.file?.length) E.porte = { b: p.file[0], file: p.file.slice(1) }; else { E.porte = null; E.ring = z.zone ? "" : k; }
   dessiner(); if (z.zone) dit("Rangée : " + z.n + ".");
 }
+/** Le vin reconnu garde le code-barres et, s'il n'en a pas, la photo. */
+function retenir(id) { const a = E.ajout, w = C.vin(id); if (!a || !w) return; const n = { ...w }; if (a.code && !w.ean.includes(a.code)) n.ean = [...w.ean, a.code]; if (!w.ph && a.ph) Object.assign(n, { ph: a.ph, pf: a.pf }); if (n.ean !== w.ean || n.ph !== w.ph) C.poser([["vins", n]]); E.code = ""; }
 const aDroite = (rows = 3) => { const L = C.casiers(); return { x: L.length ? Math.max(...L.map(r => r.x + r.cols)) + 1 : 0, y: Math.max(rows, ...L.map(r => r.y + r.rows)) - rows }; };
 const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r => r.n); let i = 2; while (L.includes(b + " " + i)) i++; return b + " " + i; };
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
 
 const A = {
-  humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, tourner() { E.tour += 3; dessiner(); }, ouvrir(d) { aller("vin-" + d.id); }, voir(d) { E.filtre = d.k; E.q = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
+  humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, tourner() { E.tour += 3; dessiner(); }, ouvrir(d) { aller("vin-" + d.id); }, voir(d) { E.filtre = d.k; E.q = d.q || ""; E.hq = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
   retour() { const v = route()[0]; if (v === "ajout") { E.ajout = null; brouillon = null; dessiner(); } else if (v === "casier") { E.ring = ""; aller("cave"); } else if (v === "note") aller("journal"); else if (history.length > 1) history.back(); else aller("accueil"); },
   casier(d) {
     if (E.porte && C.casier(d.id)?.zone) return poserIci(d.id + ":0:0");
@@ -187,6 +227,20 @@ const A = {
   zoom(d) { $("#zimg").src = C.vin(d.id).ph; $("#zoom").showModal(); }, fermerZoom() { $("#zoom").close(); },
   main() { const A = E.ajout; E.ajout = A?.p ? { w: neuf(), src: A.src, p: A.p, ph: "" } : { w: neuf() }; if (A?.p) return cadrer(A.p, ""); dernier = ""; dessiner(); },
   quantite(d) { E.ajout.q = Math.max(1, Math.min(60, (E.ajout.q || 1) + +d.v)); $("#qty").textContent = E.ajout.q; }, recadrer() { cadrer(E.ajout.p, "ajout"); },
+  codeBarres(d) {
+    if (d.pour === "vin") return lecteur(c => { const w = C.vin(d.id); C.poser([["vins", { ...w, ean: [...new Set([...w.ean, c])] }]]); dessiner(); dit("Code-barres retenu."); return true; });
+    if (d.pour === "ajout") { garderForm(); return lecteur(c => { if (E.ajout) E.ajout.code = c; dessiner(); dit("Code-barres retenu."); return true; }); }
+    lecteur(c => { codeLu(c); return true; });
+  }, fermerLecteur, oublierCode() { E.code = ""; dessiner(); },
+  trouveOu(d) { retenir(d.id); A.ou(d); }, trouveOuvre(d) { retenir(d.id); aller("sortie-" + d.id); }, trouvePlus(d) { retenir(d.id); E.ajout = null; A.encore(d); }, trouveFiche(d) { retenir(d.id); aller("vin-" + d.id); },
+  trouveAn(d) { const w = C.vin(d.id), a = E.ajout, y = a.w.y && a.w.y !== w.y ? a.w.y : 0; E.ajout = { ...a, trouve: null, autre: 1, w: { ...neuf(), n: w.n, c: w.c, r: w.r, cl: w.cl, acc: w.acc, y } }; dernier = ""; dessiner(); },
+  trouveNon() { E.ajout.trouve = null; E.ajout.autre = 1; dernier = ""; if (!E.ajout.ph && !E.ajout.lu) { E.code = E.ajout.code; E.ajout = null; } dessiner(); },
+  proposerThemes() { const T = repartir(C.casiers(), C.enCave().map(b => C.vin(b.w))), u = C.poser(T.map(([id, th]) => ["cas", { ...C.casier(id), th }])); dessiner(); dit("Rangées réparties par famille. Change ce que tu veux.", u); },
+  toutPlacer() {
+    const avant = C.casiers().map(r => ["cas", { ...r }]), T = C.casiers().some(r => r.th.some(Boolean)) ? [] : repartir(C.casiers(), C.enCave().map(b => C.vin(b.w))); if (T.length) C.poser(T.map(([id, th]) => ["cas", { ...C.casier(id), th }]));
+    const plan = Object.fromEntries(Object.entries(C.plan()).map(([k, b]) => [k, C.vin(b.w)])), P = toutPlacer(C.aRanger(), C.vin, C.casiers(), plan), u = C.poser(P.map(([b, k]) => ["bts", { ...b, k }])), reste = C.aRanger().length;
+    dessiner(); scrollTo(0, 0); dit(`${pl(P.length, "bouteille")} ${P.length > 1 ? "placées" : "placée"} sur le plan.${reste ? " Reste " + reste + " à identifier ou sans place." : ""}`, () => { u(); if (T.length) C.poser(avant); });
+  },
   memeVin(d) { const B = bouteilles(d.id, E.ajout.q || 1), w = C.vin(d.id); C.poser([...B, ...(!w.ph && E.ajout.ph ? [["vins", { ...w, ph: E.ajout.ph }]] : [])]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); },
   plusTard() { const p = E.ajout; ajouter({ ...neuf(), n: "Étiquette à lire", ph: p.ph, todo: 1 }, p.q || 1); },
   async cadre() {
@@ -226,7 +280,7 @@ const A = {
   refuserInvitation() { garderReglages({ invite: "" }); dessiner(); },
   oterCle() { const u = C.poser([["reg", { id: "ia", v: "" }]]); dessiner(); dit("Clé retirée.", u); },
   exporter() { telecharger(`ma-cave-${date()}.json`, ecrire(etat), "application/json"); }, exporterCsv() { telecharger(`ma-cave-${date()}.csv`, csv(C), "text/csv;charset=utf-8"); },
-  annuler() { $("#toast").hidden = true; defaire?.(); defaire = null; dessiner(); }, recharger() { location.reload(); }
+  annuler() { $("#toast").hidden = true; defaire?.(); defaire = null; dessiner(); }
 };
 const F = {
   prix(f) { const d = Object.fromEntries(new FormData(f)), v = nombre(d.v), w = C.vin(f.dataset.id); if (!v) return dit("Indique un prix."); const u = C.poser([["vins", { ...w, h: [...w.h, { d: Date.now(), v, s: d.s.trim() || "Prix vu" }] }]]); document.activeElement?.blur(); dessiner(); dit("Prix noté.", u); },
@@ -237,7 +291,7 @@ const F = {
     const u = C.poser([["bts", { ...b, k: "", s: { ...d, d: Date.now() } }]]); E.ring = ""; aller("journal"); dit("Bouteille sortie de la cave.", u);
   },
   note(f) { const b = etat.bts[f.dataset.id]; C.poser([["bts", { ...b, s: { ...b.s, ...Object.fromEntries(new FormData(f)) } }]]); aller("journal"); },
-  ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, { acc: p.w.acc || [] }), ph: p.ph || "", pf: p.pf }, p.q || 1); },
+  ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
   cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); },
   lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
   picker(f) { garderReglages({ cle: new FormData(f).get("cle").trim() }); document.activeElement?.blur(); partagerCle(); dessiner(); }
@@ -245,16 +299,27 @@ const F = {
 
 async function importer(fichier) {
   if (!fichier) return;
-  try { const d = lire(await fichier.text()), n = C.enCave().length; d.reg = {}; const { change } = fusionner(etat, d); if (change) { C.poser([]); } aller("accueil"); const plus = C.enCave().length - n; dit(change ? plus > 0 ? pl(plus, "bouteille") + (plus > 1 ? " importées." : " importée.") : "Cave mise à jour." : "Ce fichier est déjà dans ta cave."); } catch (e) { dit(dire(e)); }
+  try {
+    const texte = await fichier.text(), brut = JSON.parse(texte);
+    if (brut?.complement) { const L = completerFiches(etat, brut), u = L.length && C.poser(L); aller("accueil"); return dit(L.length ? pl(L.length, "fiche") + (L.length > 1 ? " complétées." : " complétée.") : "Tes fiches sont déjà complètes.", u || undefined); }
+    const d = lire(brut), n = C.enCave().length; d.reg = {};
+    // Casiers : un fichier choisi à la main l'emporte sur les réglages en place. Un fichier de casiers seul remplace la disposition.
+    const seul = !Object.keys(d.vins).length, memes = (a, b) => JSON.stringify({ ...a, u: 0 }) === JSON.stringify({ ...b, u: 0 });
+    const cas = Object.values(d.cas).filter(r => r.del ? C.casier(r.id) : !C.casier(r.id) || !memes(C.casier(r.id), r)); if (seul) for (const r of C.casiers()) if (!d.cas[r.id]) cas.push({ id: r.id, del: 1 });
+    d.cas = {}; const { change } = fusionner(etat, d), u = cas.length ? C.poser(cas.map(r => ["cas", r])) : null; if (change && !u) C.poser([]);
+    aller(seul ? "cave" : "accueil"); const plus = C.enCave().length - n;
+    dit(plus > 0 ? pl(plus, "bouteille") + (plus > 1 ? " importées." : " importée.") : u ? "Casiers mis à jour." : change ? "Cave mise à jour." : "Rien de nouveau : tout ce fichier est déjà dans ta cave.", plus > 0 ? undefined : u);
+  } catch (e) { dit(dire(e)); }
 }
 
 // ---------- Événements
 document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled && Object.hasOwn(A, b.dataset.a)) A[b.dataset.a](b.dataset, b); });
 document.addEventListener("keydown", e => { const b = e.target.closest?.("g[data-a]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); A[b.dataset.a]?.(b.dataset, b); } });
 document.addEventListener("submit", e => { e.preventDefault(); const f = e.target; brouillon = null; F[f.dataset.f](f); });
-document.addEventListener("input", e => { const t = e.target; if (t.id === "q") { E.q = t.value; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
+document.addEventListener("input", e => { const t = e.target; if (t.id === "hq") { E.hq = t.value; $("#hhits").innerHTML = X.chercherVite(); } else if (t.id === "q") { E.q = t.value; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
 document.addEventListener("change", async e => {
-  const t = e.target; if (t.dataset.nc) { const r = C.casier(t.dataset.nc), n = t.value.trim(); if (r && n && n !== r.n) C.poser([["cas", { ...r, n }]]); else if (r) t.value = r.n; } if (t.id === "tri") { E.tri = t.value; X.liste(); } if (t.type !== "file") return; const f = t.files[0], id = t.id; t.value = ""; if (!f) return;
+  const t = e.target; if (t.dataset.nc) { const r = C.casier(t.dataset.nc), n = t.value.trim(); if (r && n && n !== r.n) C.poser([["cas", { ...r, n }]]); else if (r) t.value = r.n; } if (t.dataset.th) { const [id, y] = t.dataset.th.split(":"), r = C.casier(id), th = Array.from({ length: r.rows }, (_, i) => r.th[i] || ""); th[y] = t.value; C.poser([["cas", { ...r, th }]]); dessiner(); return; } if (t.id === "tri") { E.tri = t.value; X.liste(); } if (t.type !== "file") return; const f = t.files[0], id = t.id; t.value = ""; if (!f) return;
+  if (t.dataset.dos !== undefined) { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoDos(p, t.dataset.dos); }
   if (id.startsWith("imp")) return importer(f); let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } if (id === "lab") cadrer(p, t.dataset.id); else photographier(p);
 });
 let gc = null, gr = null;
@@ -275,14 +340,19 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; E.bouge = v === "casiers"; E.suppr = ""; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null; if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; E.bouge = v === "casiers"; E.suppr = ""; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 addEventListener("online", () => { lireEnAttente(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });
 
 // ---------- Démarrage
 try { const l = await lireLocal(); if (l) fusionner(etat, l); } catch { dit("Le stockage de ce navigateur est bloqué : rien ne sera gardé."); }
-invitation(); E.bouge = route()[0] === "casiers"; dessiner(); drive.preparer().catch(() => { }); lireEnAttente(); navigator.storage?.persist?.();
+invitation(); E.bouge = route()[0] === "casiers"; dessiner(); drive.preparer().catch(() => { }); lireEnAttente(); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
+// Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
-  const avant = !!navigator.serviceWorker.controller; navigator.serviceWorker.register("sw.js").catch(() => { });
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!avant) return; dit("Une nouvelle version est prête."); const b = document.createElement("button"); b.textContent = "Recharger"; b.dataset.a = "recharger"; $("#toast").append(b); });
+  let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;
+  const libre = () => !saisie() && !brouillon && !E.ajout && !E.cadre && !E.porte && !E.lot && !E.cherche && !E.suppr && sy !== "cours" && !document.querySelector("dialog[open]") && $("#toast").hidden;
+  const tenter = () => { if (maj && libre()) location.reload(); };
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { sw = r; }).catch(() => { });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (connue) { maj = true; tenter(); } connue = true; });
+  setInterval(tenter, 3000); document.addEventListener("visibilitychange", () => { if (document.hidden) tenter(); else sw?.update().catch(() => { }); });
 }
