@@ -8,7 +8,9 @@ const PORTEE = "https://www.googleapis.com/auth/drive.file", NOM = "Ma cave à v
 // Identifiant public de l'appli auprès de Google : il n'est valable que depuis l'adresse de l'appli et n'a rien de secret.
 const CLIENT = "557775465222-0bms6703enickhr1ulltjinoovg0mb43.apps.googleusercontent.com";
 export const idClient = () => R.cid || CLIENT;
-let jeton = null, client = null, clientPour = "";
+// La session dure une heure. Elle est gardée pour survivre à une fermeture de l'appli ; elle n'ouvre que le fichier de la cave.
+const KJ = "ma-cave-session", garderJeton = j => { jeton = j; try { if (j) localStorage.setItem(KJ, JSON.stringify(j)); else localStorage.removeItem(KJ); } catch { } };
+let jeton = (() => { try { const j = JSON.parse(localStorage.getItem(KJ)); return j?.v && j.fin > Date.now() ? j : null; } catch { return null; } })(), client = null, clientPour = "";
 
 const script = src => new Promise((ok, ko) => {
   if (document.querySelector(`script[src="${src}"]`)?.dataset.ok) return ok();
@@ -27,7 +29,7 @@ export async function connexion() {
     }
     client.callback = r => {
       if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, PORTEE)) return ko(new Error("refus"));
-      jeton = { v: r.access_token, fin: Date.now() + r.expires_in * 1000 }; ok();
+      garderJeton({ v: r.access_token, fin: Date.now() + r.expires_in * 1000 }); ok();
     };
     client.error_callback = e => ko(new Error(e.type === "popup_failed_to_open" ? "fenetre" : "refus"));
     client.requestAccessToken({ prompt: "", ...(R.mail ? { login_hint: R.mail } : {}) });
@@ -41,7 +43,7 @@ export async function connexion() {
 async function appel(url, o = {}) {
   let r;
   try { r = await fetch(url, { ...o, cache: "no-store", headers: { ...o.headers, Authorization: "Bearer " + jeton.v } }); } catch { throw new Error("reseau"); }
-  if (r.status === 401) { jeton = null; throw new Error("session"); }
+  if (r.status === 401) { garderJeton(null); throw new Error("session"); }
   if (r.status === 404) throw new Error("introuvable");
   if (r.status === 403) throw new Error("interdit");
   if (!r.ok) throw new Error("google " + r.status);
@@ -97,6 +99,9 @@ export async function rejoindre() {
   return true;
 }
 
+/** Coup d'œil léger : la cave a-t-elle changé dans Drive ? */
+export const nouveaute = async () => !enCours && (await (await appel(`${API}/${encodeURIComponent(R.fid)}?fields=headRevisionId&supportsAllDrives=true`)).json()).headRevisionId !== R.rev;
+
 let enCours = null;
 /** Descend ce qui a changé, fusionne, puis remonte ce qui manque. */
 export const synchroniser = (etat, surChange) => enCours ??= (async () => {
@@ -116,4 +121,4 @@ export const synchroniser = (etat, surChange) => enCours ??= (async () => {
   garderReglages({ rev, vu: Date.now() });
 })().finally(() => { enCours = null; });
 
-export const deconnecter = () => { jeton = null; garderReglages({ fid: "", rev: "", mail: "", sale: 0 }); };
+export const deconnecter = () => { garderJeton(null); garderReglages({ fid: "", rev: "", mail: "", sale: 0 }); };

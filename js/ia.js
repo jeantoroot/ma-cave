@@ -1,16 +1,20 @@
 // Lecture d'étiquette et recherche d'apogée avec l'API Gemini (offre gratuite).
 const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
 // Essayés dans l'ordre : si Google retire un modèle ou qu'un quota est atteint, on passe au suivant.
-export const LECTURE = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-export const RECHERCHE = ["gemini-2.5-flash-lite"];
+// Lecture : le plus rapide d'abord, avec le moins de réflexion possible. Lire une étiquette n'en demande pas.
+export const LECTURE = [["gemini-3.5-flash-lite", "minimal"], ["gemini-3.6-flash", "minimal"], ["gemini-3.8-flash", "low"], ["gemini-3.1-flash-lite"]];
+export const RECHERCHE = [["gemini-2.5-flash-lite"]];
 
-async function demander(modeles, cle, corps) {
+async function demander(modeles, cle, corps, delai) {
   let err = new Error("ia");
-  for (const m of modeles) {
+  for (const [m, niveau] of modeles) {
+    const envoi = n => fetch(URL_ + m + ":generateContent", { method: "POST", signal: AbortSignal.timeout(delai), headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: JSON.stringify(n ? { ...corps, generationConfig: { ...corps.generationConfig, thinkingConfig: { thinkingLevel: n } } } : corps) });
     let r;
-    try { r = await fetch(URL_ + m + ":generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: JSON.stringify(corps) }); } catch { throw new Error("reseau"); }
+    try { r = await envoi(niveau); if (r.status === 400 && niveau && !/API.?key/i.test(await r.clone().text())) r = await envoi(); }
+    catch (e) { if (e.name === "TimeoutError") { err = new Error("lent"); continue; } throw new Error("reseau"); }
     if (r.ok) {
-      const d = (await r.json()).candidates?.[0], t = (d?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
+      let rep; try { rep = await r.json(); } catch { err = new Error("lent"); continue; }
+      const d = rep.candidates?.[0], t = (d?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
       const j = t.match(/\{[\s\S]*\}/);
       try { return { d: JSON.parse(j[0]), g: d.groundingMetadata }; } catch { err = new Error("ia"); continue; }
     }
@@ -25,15 +29,15 @@ const s = String, n = x => Number(x) > 0 ? Math.round(Number(x)) : 0, COUL = { r
 export async function lireEtiquette(photo, cle) {
   const T = "STRING", I = "INTEGER";
   const { d } = await demander(LECTURE, cle, {
-    contents: [{ parts: [{ inline_data: { mime_type: "image/jpeg", data: photo.split(",")[1] } }, {
+    contents: [{ parts: [{ inline_data: { mime_type: photo.slice(5, photo.indexOf(";")), data: photo.split(",")[1] } }, {
       text: `Lis l'étiquette de cette bouteille de vin. N'invente rien : laisse vide ce que tu ne lis pas et ne peux pas déduire avec certitude.
-nom : producteur ou château, puis cuvée ou appellation. millesime : 0 si absent. region : région viticole courte (Alsace, Loire, Bordeaux...), ou pays si ce n'est pas la France. couleur : inconnue si tu n'es pas sûr. accords : trois idées de plats, courtes, en français.
-cadre : position de l'étiquette principale dans la photo, [haut, gauche, bas, droite] de 0 à 1000.` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["nom", "millesime", "couleur", "region", "accords", "cadre"], properties: { nom: { type: T }, millesime: { type: I }, couleur: { type: T, enum: [...Object.keys(COUL), "inconnue"] }, region: { type: T }, volume_cl: { type: "NUMBER" }, accords: { type: "ARRAY", items: { type: T } }, cadre: { type: "ARRAY", items: { type: I } } } } }
-  });
-  const c = Array.isArray(d.cadre) && d.cadre.length === 4 ? d.cadre.map(Number) : null;
+nom : producteur ou château, puis cuvée ou appellation. millesime : l'année imprimée sur l'étiquette ou la bouteille, sinon 0. Ne la devine jamais. region : région viticole courte (Alsace, Loire, Bordeaux...), ou pays si ce n'est pas la France. couleur : inconnue si tu n'es pas sûr. volume_cl : le volume imprimé, sinon 0. accords : trois idées de plats, courtes, en français.
+contour : six points du bord de l'étiquette principale, dans cet ordre : coin haut gauche, milieu du bord haut, coin haut droit, coin bas droit, milieu du bord bas, coin bas gauche. Chaque point est donné par y puis x, de 0 à 1000, soit douze nombres.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["nom", "millesime", "couleur", "region", "volume_cl", "accords", "contour"], properties: { nom: { type: T }, millesime: { type: I }, couleur: { type: T, enum: [...Object.keys(COUL), "inconnue"] }, region: { type: T }, volume_cl: { type: "NUMBER" }, accords: { type: "ARRAY", items: { type: T } }, contour: { type: "ARRAY", items: { type: I } } } } }
+  }, 12e3);
+  const c = Array.isArray(d.contour) && d.contour.length === 12 ? [0, 1, 2, 3, 4, 5].map(i => [d.contour[2 * i + 1] / 1000, d.contour[2 * i] / 1000]) : null;
   return { n: s(d.nom || "").trim().slice(0, 160), y: n(d.millesime) > 1850 ? n(d.millesime) : 0, c: COUL[d.couleur] || "", r: s(d.region || "").slice(0, 80), cl: Number(d.volume_cl) > 0 ? Number(d.volume_cl) : 75,
-    acc: (d.accords || []).slice(0, 3).map(a => s(a).slice(0, 80)), cadre: c && c.every(x => x >= 0 && x <= 1000) && c[2] - c[0] > 40 && c[3] - c[1] > 40 ? c : null };
+    acc: (d.accords || []).slice(0, 3).map(a => s(a).slice(0, 80)), contour: c };
 }
 
 export async function chercher(w, cle) {
@@ -48,7 +52,7 @@ Laisse vide tout ce que tu ne trouves pas : n'invente ni cépage, ni degré, ni 
 N'applique pas de règle générale par région. Si aucune page ne donne la période pour cette cuvée, mets "trouve": false et propose une estimation prudente qui tient compte du niveau de la cuvée, ou 0 si tu ne sais pas.
 Réponds seulement avec ce JSON : {"trouve": true ou false, "de": année, "a": année, "prix": nombre ou 0, "explication": "une phrase en français sur l'apogée", "appellation": "", "cepages": "", "degre": "", "service": "", "carafage": "", "vigneron": "", "commune": "", "presentation": "", "site": "https://...", "savoir": ["", ""]}` }] }],
     tools: [{ google_search: {} }], generationConfig: { temperature: 0 }
-  });
+  }, 45e3);
   const src = (g?.groundingChunks || []).map(c => c.web).filter(x => /^https:\/\//.test(x?.uri || "")).slice(0, 4).map(x => ({ t: s(x.title || "source").slice(0, 120), u: x.uri }));
   // Le site n'est retenu que si Google l'a réellement consulté pour répondre.
   const hote = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } }, consultes = (g?.groundingChunks || []).map(c => String(c.web?.title || "").toLowerCase().replace(/^www\./, ""));

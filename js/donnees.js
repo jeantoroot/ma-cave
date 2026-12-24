@@ -37,7 +37,7 @@ function propre(t, id, r) {
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14) } : null, h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80) })).filter(p => p.d && p.v),
     acc: (Array.isArray(r.acc) ? r.acc : []).slice(0, 3).map(a => txt(a, 80)),
     tk: fiche(r.tk, { app: 80, cep: 120, deg: 20, srv: 30, car: 80 }), vg: { ...fiche(r.vg, { nom: 100, com: 80, txt: 600 }), url: lien(r.vg?.url) }, sav: (Array.isArray(r.sav) ? r.sav : []).slice(0, 3).map(a => txt(a, 300)).filter(Boolean), fo: ["web", "est"].includes(r.fo) ? r.fo : "",
-    ph: /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(r.ph || "") ? r.ph : "", todo: r.todo ? 1 : 0 };
+    ph: /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(r.ph || "") ? r.ph : "", pf: r.pf ? 1 : 0, todo: r.todo ? 1 : 0 };
   if (t === "bts") return { id, u, w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
     s: r.s ? { d: nb(r.s.d, 1e14) || 1, w: txt(r.s.w, 30), n: Math.min(5, nb(r.s.n)), o: txt(r.s.o, 40), p: txt(r.s.p, 80), c: txt(r.s.c, 600) } : null };
   if (t === "cas") return { id, u, n: txt(r.n, 40), cols: Math.min(14, Math.ceil(nb(r.cols))) || 6, rows: Math.min(20, Math.ceil(nb(r.rows))) || 3,
