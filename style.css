@@ -48,6 +48,7 @@ nav .cam{color:var(--ink);font-weight:600;padding-top:0}nav .cam i{display:grid;
 .crop{position:relative;width:min(100%,360px);aspect-ratio:1;margin:18px auto;overflow:hidden;border-radius:16px;touch-action:none;background:#2b0517;cursor:grab;outline:3px solid var(--lime)}.crop img{position:absolute;left:50%;top:50%;max-width:none;pointer-events:none}
 input[type=range]{padding:0;background:none;accent-color:var(--lime);min-height:44px}
 dialog{border:0;padding:16px;background:#1c0912;color:#fff;border-radius:20px;max-width:min(94vw,680px);max-height:94dvh;text-align:center}dialog::backdrop{background:#12030bdd}dialog img{display:block;max-width:100%;max-height:76dvh;border-radius:10px;margin:0 auto 14px}
+#bilan{width:min(92vw,420px);padding:24px 20px;text-align:left}#blignes{margin:12px 0 18px;display:grid;gap:8px}#bilan .btn{margin-top:10px}#bilan .btn:not(.go){background:#ffffff1f;color:#fff}#bilan [hidden]{display:none}#bdet{font-size:.8125rem;opacity:.8;margin-bottom:10px}
 .card{background:var(--pink);border-radius:18px;padding:16px 18px;margin-top:12px}.card+.card{margin-top:12px}
 .big{font:600 1.875rem/1.1 Gabarito,sans-serif}
 .tl{position:relative;height:34px;margin-top:26px;border-radius:8px;background:var(--bg)}.tl i{position:absolute;inset-block:0;border-radius:8px;background:#b3225f}.tl.est i{background:repeating-linear-gradient(115deg,#c65686 0 7px,#d77ea3 7px 12px)}
