@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import vm from "node:vm";
-import { script, lireRelais, nouveauJeton, periodeProuvee, prixProuve } from "../js/relais.js";
+import { script, lireRelais, nouveauJeton, periodeProuvee, prixProuve, anPrix } from "../js/relais.js";
 const J = nouveauJeton(), U = "https://script.google.com/macros/s/AKfycbx_0123456789abcdefghij/exec";
 /** Fait tourner le vrai script avec de faux services Google. */
 function relais(statut = 200) {
@@ -24,3 +24,5 @@ test("une période publiée doit être citée mot pour mot", () => {
   assert.ok(periodeProuvee({ trouve: true, source: 2, citation: "Potentiel de garde : 5 à 8 ans", de: 2025, a: 2028 }, L, 2020));
   assert.ok(prixProuve({ prix: 24.5, prix_source: 1, prix_citation: "En vente à 24,50 € la bouteille" }, L)); assert.ok(!prixProuve({ prix: 30, prix_source: 1, prix_citation: "En vente à 24,50 € la bouteille" }, L));
 });
+test("la recherche de prix ne consomme qu'une question", () => { const r = relais(); r.props.TAVILY = "tvly-x"; r.dit({ j: J, a: "prix", n: "Puy", y: 2011 }); assert.equal(r.appels.length, 1); assert.equal(JSON.parse(r.appels[0].payload).query, "Puy 2011 prix bouteille euros"); });
+test("le millésime d'un prix doit figurer dans la page", () => { const L = [{ t: "Puy 2015", u: "https://a.fr/", c: "24,50 € la bouteille" }]; assert.equal(anPrix({ prix_source: 1, prix_millesime: 2015 }, L), 2015); assert.equal(anPrix({ prix_source: 1, prix_millesime: 2011 }, L), 0); assert.equal(anPrix({ prix_source: 3, prix_millesime: 2015 }, L), 0); });

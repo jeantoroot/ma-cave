@@ -39,3 +39,9 @@ test("une fiche enregistrée revient identique du fichier", () => {
   const e = vide(), C = creerCave(e); C.poser([["vins", { id: "a", n: "A" }], ["bts", { id: "b", w: "a" }], ["cas", { id: "c", n: "C", cols: 6, rows: 3 }], ["reg", { id: "ia", v: "k" }]]);
   assert.deepEqual(fusionner(e, lire(ecrire(e, true))), { change: false, retard: false });
 });
+
+test("un prix en ligne n'écrase jamais un prix noté", async () => {
+  const { valeur, prixNote, prixEnLigne, sansPrix } = await import("../js/donnees.js"), px = { v: 30, d: 5, s: "Page", u: "https://a.fr/", y: 0 }, w = { n: "A", b: 0, h: [{ d: 1, v: 12, s: "Oeni" }], px, pd: 5 };
+  assert.equal(valeur(w), 12); assert.equal(prixNote(w).v, 12); assert.equal(prixEnLigne(w).v, 30); assert.equal(valeur({ ...w, h: [] }), 30); assert.equal(valeur({ ...w, h: [], b: 9 }), 9);
+  assert.equal(sansPrix(w), false); assert.equal(sansPrix({ n: "A", h: [], px: null, pd: Date.now() }), false); assert.equal(sansPrix({ n: "A", h: [], px: null, pd: 0 }), true);
+});

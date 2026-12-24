@@ -1,9 +1,9 @@
-import { creerCave, lire, ecrire, csv, uid, vide, valeur, fusionner, completer as completerFiches } from "./donnees.js";
+import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, fusionner, completer as completerFiches } from "./donnees.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I, codeBarres } from "./dessin.js";
 import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
 import * as drive from "./drive.js";
-import { lireEtiquette, lireDos, chercher, estimer, synthese, idees } from "./ia.js";
+import { lireEtiquette, lireDos, chercher, estimer, synthese, prixDansPages, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitLire } from "./reconnaitre.js";
 import { pointer, lieux, bilan, freres } from "./inventaire.js";
 import { suggerer } from "./rangement.js";
@@ -41,7 +41,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 } };
+const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -221,7 +221,7 @@ async function lireEnAttente() {
     for (const w of C.vins().filter(w => w.todo && w.ph)) {
       const l = await lireEtiquette(w.ph, cle()), i = new Image(); i.src = w.ph; await i.decode(); const net = await decoupe({ src: w.ph, w: i.width, h: i.height }, l.contour), a = C.vin(w.id); if (!a?.todo) continue;
       if (!l.n) { C.poser([["vins", { ...a, n: "Étiquette illisible", todo: 0 }]]); continue; }
-      C.poser([["vins", { ...a, n: l.n, y: l.y, c: l.c, r: l.r, cl: l.cl, acc: l.acc, ...(net ? { ph: net, pf: 1 } : {}), todo: 0 }]]); dit("Étiquette lue : " + l.n); if (!saisie()) dessiner();
+      C.poser([["vins", { ...a, n: l.n, y: l.y, c: l.c, r: l.r, cl: l.cl, acc: l.acc, ...(net ? { ph: net, pf: 1 } : {}), todo: 0 }]]); prixAuto(w.id); dit("Étiquette lue : " + l.n); if (!saisie()) dessiner();
     }
   } catch { } finally { lecture = false; }
 }
@@ -240,12 +240,25 @@ async function completer(id, tech) {
   if (r.fk && plein(r.fiche.tk)) n.fk = r.fk;
   if (plein(r.fiche.tk) || plein(r.fiche.vg) || r.fiche.sav.length) Object.assign(n, { tk: garde(a.tk, r.fiche.tk), vg: garde(a.vg, r.fiche.vg), sav: a.sav?.length ? a.sav : r.fiche.sav, fo: r.src.length ? "web" : "est" });
   n.fs = r.src.length && (r.web || !conf) ? r.src : r.lus?.length && n.fe === "est" ? r.lus : a.fs; if (conf) { n.fo = a.fo === "web" ? "web" : "est"; if (!panne) n.fw = Date.now(); } n.fo ||= "est";
-  if (r.prix) n.px = { v: r.prix, d: Date.now(), s: r.prixSrc?.t || "", u: r.prixSrc?.u || "" }; // proposé, jamais ajouté à l'historique sans accord
+  // Affiché à part, avec sa page. Les prix notés par l'utilisateur ne bougent pas.
+  if (r.prix && (r.prixSrc || r.src[0])) { const p = r.prixSrc || r.src[0]; n.px = { v: r.prix, d: Date.now(), s: p.t, u: p.u, y: r.prixAn || 0 }; }
+  if (conf && !panne) n.pd = Date.now();
   return { r, panne, annuler: C.poser([["vins", n]]) };
 }
 
+/** Cherche un prix publié pour un vin. Rien de prouvé : on retient la date, pas un prix deviné. */
+async function chercherPrix(id) {
+  const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!conf || !cle() || !w) return null;
+  let L; try { L = await pages(conf, w, "prix"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
+  const p = L.length ? await prixDansPages(w, L, cle()) : null, a = C.vin(id); if (!a) return null;
+  C.poser([["vins", { ...a, pd: Date.now(), ...(p ? { px: { ...p, d: Date.now() } } : {}) }]]); return { p };
+}
+/** À l'ajout d'un vin, en silence. Sans réseau ou quota atteint, il reste dans « Chercher leurs prix ». */
+let suitePrix = Promise.resolve();
+const prixAuto = id => { if (!lireRelais(etat.reg.rl?.v) || !cle() || !navigator.onLine) return; suitePrix = suitePrix.then(async () => { const w = C.vin(id); if (!w || !sansPrix(w)) return; await chercherPrix(id); if (route().join("-") === "vin-" + id && !saisie()) dessiner(); }).catch(e => console.warn("prix", e.message)); };
+
 /** Champs changés sur la fiche, avec leur nom. */
-const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["px", "prix à confirmer", !!b.px && b.px.d !== a.px?.d]].filter(x => x[2]);
+const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d]].filter(x => x[2]);
 
 // ---------- Actions
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
@@ -257,7 +270,7 @@ const telecharger = (nom, texte, type) => { const a = document.createElement("a"
 const date = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
 const bouteilles = (w, n) => Array.from({ length: n }, () => ["bts", { id: uid(), w, k: "", s: null }]);
 const ranger = ids => { if (!ids.length) return; E.porte = { b: ids[0], file: ids.slice(1) }; E.ring = ""; E.lum = E.oq = ""; aller("cave"); };
-function ajouter(w, q) { const id = uid(); w = { ...w, ean: [...new Set([...(w.ean || []), ...(E.ajout?.code || E.code ? [E.ajout?.code || E.code] : [])])] }; E.code = ""; const B = bouteilles(id, q); C.poser([["vins", { ...w, id }], ...B]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); }
+function ajouter(w, q) { const id = uid(); w = { ...w, ean: [...new Set([...(w.ean || []), ...(E.ajout?.code || E.code ? [E.ajout?.code || E.code] : [])])] }; E.code = ""; const B = bouteilles(id, q); C.poser([["vins", { ...w, id }], ...B]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); if (!w.todo) prixAuto(id); }
 /** Range la bouteille en main, puis passe à la suivante. */
 function poserIci(k) {
   const p = E.porte, z = C.casier(k.split(":")[0]); C.poser([["bts", { ...etat.bts[p.b], k }]]);
@@ -377,7 +390,24 @@ const A = {
     if (E.cadre !== c) return; c.attend = 0; if (!ph) { dessiner(); return dit(m); }
     E.cadre = null; if (c.id === "ajout") Object.assign(E.ajout, { ph, net: ph, brut: E.ajout.brut || E.ajout.ph, pf: true }); else C.poser([["vins", { ...C.vin(c.id), ph, pf: 1, pw: null }]]); history.back();
   },
-  prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: w.px.s ? "Prix vu sur " + w.px.s.slice(0, 60) : "Prix en ligne, repéré par l'IA", u: w.px.u }] }]]); dessiner(); dit("Prix ajouté à l'historique.", u); }, prixNon(d) { C.poser([["vins", { ...C.vin(d.id), px: null }]]); dessiner(); },
+  prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: (w.px.y && w.px.y !== w.y ? `Millésime ${w.px.y}, ` : "") + (w.px.s || "page en ligne").slice(0, 60), u: w.px.u }] }]]); dessiner(); dit("Prix ajouté à tes relevés.", u); }, prixNon(d) { const u = C.poser([["vins", { ...C.vin(d.id), px: null, pd: Date.now() }]]); dessiner(); dit("Prix retiré.", u); },
+  async prixCherche(d) {
+    if (E.prix) return; E.prix = d.id; dessiner(); let z, x; try { z = await chercherPrix(d.id); } catch (e) { x = e; }
+    E.prix = ""; if (!saisie()) dessiner(); if (x) return x.dite ? dit(x.dite) : expliquer(x, () => A.prixCherche(d)); if (z) dit(z.p ? "Prix trouvé en ligne." : "Aucun prix fiable trouvé.");
+  },
+  ouvrirRecherche() { aller("reglages"); setTimeout(() => montrer("", cle() ? "Recherche en ligne" : "Lecture des étiquettes et IA"), 150); },
+  /** Les prix qui manquent, un vin après l'autre. Chaque résultat est gardé : reprendre continue là où on s'est arrêté. */
+  async lotPrix() {
+    if (E.lotP || E.lot) return; const ids = C.vins().filter(sansPrix).map(w => w.id), L = E.lotP = { i: 0, n: ids.length, ok: 0 }; dessiner(); let x = null, rate = 0;
+    for (let k = 0; k < ids.length; k++) {
+      if (E.lotP !== L) return; L.i = k + 1; pastille();
+      try { if ((await chercherPrix(ids[k]))?.p) L.ok++; rate = 0; }
+      catch (e) { if ((e.message === "minute" || e.relais === "minute") && rate < 3) { rate++; k--; await attendre(Math.min(90, e.attente || 60) * 1e3); continue; } if (e.message !== "ia") { x = e; break; } }
+      if (L.i < L.n) await attendre(5000);
+    }
+    if (E.lotP !== L) return; E.lotP = null; if (!saisie()) dessiner(); const bilan = L.ok ? `${pl(L.ok, "prix").replace("prixs", "prix")} en plus.` : "Aucun prix fiable trouvé.";
+    if (x?.dite) dit(`${x.dite} ${bilan} Tu pourras reprendre plus tard.`); else if (x) expliquer(x, () => A.lotPrix()); else dit("Recherche terminée. " + bilan);
+  }, stopPrix() { E.lotP = null; dessiner(); },
   oterPrix(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, h: w.h.filter((_, i) => i !== +d.v) }]]); dessiner(); dit("Relevé retiré.", u); },
   carteNote(d) { E.part.e = E.part.e ? 0 : +d.v; dessiner(); },
   async envoyerCarte(d) {
@@ -403,6 +433,7 @@ const A = {
     dit(K.length ? `Mis à jour : ${K.map(k => k[1]).join(", ")}.` : "Rien de nouveau pour ce vin.", K.length ? r.annuler : undefined);
   },
   async lot() {
+    if (E.lotP) return;
     const ids = C.vins().filter(aCompleter(!!lireRelais(etat.reg.rl?.v))).map(w => w.id), L = E.lot = { i: 0, n: ids.length }; dessiner(); let m = "Recherche terminée.", web = 0;
     let x = null, rate = 0, panneLot = "";
     for (let k = 0; k < ids.length; k++) {
@@ -525,7 +556,7 @@ habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); 
 // Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
   let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;
-  const libre = () => !saisie() && !brouillon && !E.ajout && !E.cadre && !E.ic && !E.porte && !E.lot && !E.cherche && !E.suppr && sy !== "cours" && !document.querySelector("dialog[open]") && $("#toast").hidden;
+  const libre = () => !saisie() && !brouillon && !E.ajout && !E.cadre && !E.ic && !E.porte && !E.lot && !E.lotP && !E.prix && !E.cherche && !E.suppr && sy !== "cours" && !document.querySelector("dialog[open]") && $("#toast").hidden;
   const tenter = () => { if (maj && libre()) location.reload(); };
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { sw = r; }).catch(() => { });
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (connue) { maj = true; tenter(); } connue = true; });
