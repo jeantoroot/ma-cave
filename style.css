@@ -127,6 +127,7 @@ div.champ{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;gap:8px;ali
 .val{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-right:8px;font-weight:600;color:var(--link);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--link) 40%,transparent);text-underline-offset:4px}.val span{display:inline-block;min-width:22px;padding:1px 6px;border-radius:11px;background:var(--pink);font-size:.8125rem;text-align:center}
 .manque{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px}.manque>.small{flex:1 0 100%}
 .puce{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);font-size:.9375rem;font-weight:600;color:var(--link)}.puce svg{width:18px;height:18px}.puce:disabled{opacity:.6}
+.mots{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.mots .puce.moi{background:var(--pink);border-color:transparent}.mots .puce.plus{border-color:transparent;padding:0 8px;font-weight:500}
 .outils{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:12px}
 /* Titres et icônes : une icône accompagne toujours son texte, elle ne le remplace jamais. */
 .ic{flex:none;width:22px;height:22px}.ti{display:flex;align-items:center;gap:12px}.ti>span{min-width:0}

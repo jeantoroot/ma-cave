@@ -20,6 +20,11 @@ export function fusionner(etat, autre) {
   return { change, retard };
 }
 
+/** Mots personnels : libres, courts, sans doublon. */
+const mesMots = L => [...new Map((Array.isArray(L) ? L : []).map(x => txt(x, 30).replace(/\s+/g, " ").trim()).filter(Boolean).map(x => [norm(x), x])).values()].slice(0, 8);
+/** Mots personnels déjà utilisés dans la cave, les plus fréquents d'abord. */
+export const motsConnus = vins => { const M = new Map(); for (const m of vins.flatMap(w => w.ta || [])) { const k = norm(m), x = M.get(k) || { m, n: 0 }; x.n++; M.set(k, x); } return [...M.values()].sort((a, b) => b.n - a.n || a.m.localeCompare(b.m, "fr")).map(x => x.m); };
+
 const nb = (x, max = 1e6) => { const n = Number(x); return n > 0 && n < max ? n : 0; };
 const txt = (s, n) => String(s ?? "").slice(0, n);
 const lien = u => /^https:\/\//.test(u || "") ? txt(u, 2000) : "";
@@ -31,7 +36,8 @@ function propre(t, id, r) {
   const u = nb(r.u, 1e14) || 1;
   if (r.del) { return { id, del: 1, u }; }
   if (t === "vins") return {
-    id, u, n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
+    // « ta » (mots personnels) se place avant « n » : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
+    id, u, ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
     f: nb(r.f, 2300), t: nb(r.t, 2300), fe: ["moi", "web", "est", "dos"].includes(r.fe) ? r.fe : "", fx: txt(r.fx, 400),
     fs: (Array.isArray(r.fs) ? r.fs : []).slice(0, 6).map(s => ({ t: txt(s?.t, 120), u: lien(s?.u) })).filter(s => s.u),
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
@@ -104,14 +110,14 @@ export const prixEnLigne = w => w.px?.u ? w.px : (w.h || []).filter(p => p.u).at
 /** Faut-il chercher ? Une recherche sans résultat n'est pas relancée avant six mois. */
 export const sansPrix = w => !w.todo && !!w.n && !prixEnLigne(w) && !(w.pd > Date.now() - 182 * 864e5);
 export const stade = (w, an = new Date().getFullYear()) => !w.t ? "unk" : w.t < an ? "past" : w.f <= an ? "ok" : "wait";
-export const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe");
 
 export function csv(C) {
-  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];
+  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Mes mots", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep, w.tk?.deg, w.vg?.nom, w.f || "", w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep, w.tk?.deg, w.vg?.nom, w.ta?.join(", "), w.f || "", w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }
@@ -135,10 +141,11 @@ export function completer(etat, brut) {
 const nu = s => norm(s).replace(/\b(aoc|aop|igp|appellation|controlee|protegee|d'origine)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
 /** Valeurs d'un champ qui peuvent servir de filtre. Les cépages sont séparés, sans leur pourcentage. */
 export function valeursDe(w, k) {
+  if (k === "ta") return w.ta || [];
   const v = { r: w.r, app: w.tk?.app, vn: w.vg?.nom, cep: w.tk?.cep }[k]; if (!v) return [];
   return (k === "cep" ? v.split(/,|;|\/|\+| et /) : [v]).map(x => (k === "cep" ? x.replace(/\(.*?\)|\d+(?:[.,]\d+)?\s*%?/g, "") : x).trim()).filter(Boolean);
 }
-export const memeValeur = (w, k, v) => valeursDe(w, k).some(x => nu(x) === nu(v));
+export const memeValeur = (w, k, v) => valeursDe(w, k).some(x => k === "ta" ? norm(x) === norm(v) : nu(x) === nu(v));
 
 /** Reprend ce que d'autres fiches de la cave savent déjà : le vigneron et sa région, la région d'une appellation.
     Jamais les cépages, l'apogée ou le prix, qui changent selon la cuvée et l'année. */

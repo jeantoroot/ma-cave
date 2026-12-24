@@ -21,7 +21,7 @@ export function exemple() {
   for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) places.X.push(`demo-b:${x}:${y}`);
   VINS.forEach(([n, age, c, r, f, t, v, q, acc], i) => {
     const id = "demo-v" + i;
-    vins[id] = { id, u, n, y: age ? AN - age : 0, c, r, f: AN + f, t: AN + t, fe: "est", h: [{ d: u - 300 * jour, v: Math.round(v * .9), s: "Achat" }, { d: u - 20 * jour, v, s: "Exemple" }], acc };
+    vins[id] = { id, u, n, y: age ? AN - age : 0, c, r, f: AN + f, t: AN + t, fe: "est", h: [{ d: u - 300 * jour, v: Math.round(v * .9), s: "Achat" }, { d: u - 20 * jour, v, s: "Exemple" }], acc, ...(i === 0 ? { ta: ["Coup de cœur"] } : i === 11 ? { ta: ["Cadeau"] } : {}) };
     for (let k = 0; k < q; k++) { const b = `demo-b${i}-${k}`; bts[b] = { id: b, u, w: id, k: i === 6 && k ? "" : places[c === "R" ? "R" : "X"].shift() || "" }; }
   });
   bts["demo-s1"] = { id: "demo-s1", u, w: "demo-v1", k: "", s: { d: u - 6 * jour, w: "Bue", n: 4, o: "Entre amis", p: "", c: "Fruits rouges, très souple. Parfait avec le poulet." } };
