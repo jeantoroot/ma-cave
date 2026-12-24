@@ -13,7 +13,9 @@ function noel() {
   const fil = Array.from({ length: n }, (_, i) => `Q${(i + .5) * pas} 17 ${(i + 1) * pas} 3`).join("");
   const lampes = Array.from({ length: n }, (_, i) => `<g class="lampe" style="animation-delay:${-(i % 4) * .7}s"><path d="M${(i + .5) * pas - 2} 9h4v4h-4z" fill="#2a0a18"/><ellipse cx="${(i + .5) * pas}" cy="18" rx="3.6" ry="5.4" fill="${C[i % 4]}"/></g>`).join("");
   const flocons = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 37 + 5) % 100}%;--t:${9 + i * 5 % 8}s;--d:${-(i * 2.3 % 14)}s;--s:${3 + i % 3 * 2}px;--x:${(i % 2 ? 1 : -1) * (8 + i % 4 * 6)}px"></i>`).join("");
-  return `<svg class="guirlande" viewBox="0 0 400 26" preserveAspectRatio="xMidYMin slice"><path d="M0 3${fil}" fill="none" stroke="#1c0912" stroke-width="1.6"/>${lampes}</svg><div class="neige">${flocons}</div>`;
+  const fils = `<svg viewBox="0 0 400 26" preserveAspectRatio="xMidYMin slice"><path d="M0 3${fil}" fill="none" stroke="#1c0912" stroke-width="1.6"/>${lampes}</svg>`;
+  // Un seul brin sur téléphone, plusieurs côte à côte sur grand écran.
+  return `<div class="guirlande">${fils.repeat(6)}</div><div class="neige">${flocons}</div>`;
 }
 
 /** Pose ou retire la décoration. choix : "" automatique, "non" aucune. */

@@ -4,6 +4,7 @@ export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCo
 export const COUL = { R: ["Rouge", "#a3174a"], B: ["Blanc", "#ecd766"], P: ["Rosé", "#f39ab0"], S: ["Bulles", "#d9b64a"], D: ["Doux ou muté", "#c9761f"], O: ["Orange", "#e59236"], "": ["Couleur à préciser", "#a89aa0"] };
 export const ic = (d, x = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
 export const I = {
+  compte: '<circle cx="12" cy="8" r="4.2"/><path d="M3.8 20.5c.8-4.3 4-6.4 8.2-6.4s7.4 2.1 8.2 6.4"/>', crayon: '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.500 19z"/>', gauche: '<path d="M15 5l-7 7 7 7"/>', droite: '<path d="M9 5l7 7-7 7"/>',
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', wine: '<path d="M10 2h4v6c0 2 3 3 3 6v8H7v-8c0-3 3-4 3-6zM7 15h10"/>', cam: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/>',
   rack: '<path d="M3 3v18M21 3v18M3 11c3 3 6 3 9 0 3 3 6 3 9 0M3 19c3 3 6 3 9 0 3 3 6 3 9 0"/>', book: '<path d="M5 3h14v18H5zM9 8h6M9 12h6"/>',
   regle: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>',
@@ -49,4 +50,12 @@ export function piece(casiers, o, bouge) {
   const U = 20, wd = Math.max(18, ...casiers.map(r => r.x + r.cols)), h = Math.max(3, ...casiers.map(r => r.y + r.rows)) + (bouge ? 2 : 0);
   return `<svg class="room ${bouge ? "mv" : ""}" id="room" viewBox="-14 -14 ${wd * U + 28} ${h * U + 42}"><path fill="#38061d" d="M-40 ${h * U + 3}h${wd * U + 80}v60H-40z"/>${bouge ? "" : casiers.map(r => { // un casier en hauteur est posé sur un meuble, sauf si un autre casier est dessous
     const b = r.y + r.rows; return h - b < 1 || casiers.some(o => o.y >= b && o.x < r.x + r.cols && r.x < o.x + o.cols) ? "" : `<rect x="${r.x * U - 5}" y="${b * U + 4}" width="${r.cols * U + 10}" height="${(h - b) * U}" rx="4" fill="#2b0517"/><path d="M${(r.x + r.cols / 2) * U} ${b * U + 14}V${h * U - 6}" stroke="#ffffff1f" stroke-width="2"/>`; }).join("")}${casiers.map(r => `<g data-a="${bouge ? "" : "casier"}" data-id="${r.id}" role="button" tabindex="0" aria-label="${esc(r.n)}" transform="translate(${r.x * U} ${r.y * U})">${casier(r, U, o)}<rect width="${r.cols * U}" height="${r.rows * U}" fill="transparent"${bouge ? ' stroke="#dcea5a" stroke-width="2" stroke-dasharray="6 5"' : ""}/></g>`).join("")}</svg>`;
+}
+
+/** Code-barres EAN-13 redessiné à partir de ses chiffres, avec ses marges blanches : il se scanne à l'écran. */
+export function codeBarres(c) {
+  const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"], inv = m => m.replace(/./g, b => 1 - b), G = m => [...inv(m)].reverse().join(""), P = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"][c[0]];
+  const m = "101" + [...c.slice(1, 7)].map((d, i) => P[i] === "L" ? L[d] : G(L[d])).join("") + "01010" + [...c.slice(7)].map(d => inv(L[d])).join("") + "101";
+  const garde = i => i < 3 || i > 91 || i > 44 && i < 50, t = (x, s) => `<text x="${x}" y="69" font-size="10" text-anchor="middle" textLength="${s.length > 1 ? 38 : 6}">${s}</text>`;
+  return `<svg class="ean" viewBox="0 0 113 74" role="img" aria-label="Code-barres ${c}"><path fill="#fff" d="M0 0h113v74H0z"/><g fill="#000" shape-rendering="crispEdges">${[...m].map((b, i) => b === "1" ? `<path d="M${11 + i} 4h1v${garde(i) ? 60 : 55}h-1z"/>` : "").join("")}</g><g fill="#000" font-family="Figtree,sans-serif">${t(6, c[0])}${t(35.5, c.slice(1, 7))}${t(81.5, c.slice(7))}</g></svg>`;
 }
