@@ -3,26 +3,41 @@ const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
 // Essayés dans l'ordre : si Google retire un modèle ou qu'un quota est atteint, on passe au suivant.
 // Lecture : le plus rapide d'abord, avec le moins de réflexion possible. Lire une étiquette n'en demande pas.
 export const LECTURE = [["gemini-3.5-flash-lite", "minimal"], ["gemini-3.6-flash", "minimal"], ["gemini-3.8-flash", "low"], ["gemini-3.1-flash-lite"]];
+// Recherche en ligne : seul modèle où elle est gratuite, mais Google le refuse aux nouveaux projets. Sinon, avis de l'IA sans source.
 export const RECHERCHE = [["gemini-2.5-flash-lite"]];
+const AVIS = [["gemini-3.8-flash", "low"], ["gemini-3.6-flash", "minimal"], ["gemini-3.5-flash-lite", "minimal"]];
+
+/** Erreur expliquée : un code pour le message, le délai conseillé en secondes et le détail technique. */
+const souci = (code, detail, attente = 0) => Object.assign(new Error(code), { detail, attente });
+/** Range un refus de Google : limite par minute, limite du jour, modèle fermé, clé, panne. */
+export function classer(statut, texte, modele) {
+  let e = {}; try { const j = JSON.parse(texte); e = (Array.isArray(j) ? j[0] : j).error || {}; } catch { }
+  const D = Array.isArray(e.details) ? e.details : [], V = D.flatMap(d => d.violations || []), quoi = V.map(v => v.quotaId || "").join(" "), attente = Math.ceil(parseFloat(D.find(d => d.retryDelay)?.retryDelay) || 0);
+  const detail = `${modele} : ${statut} ${e.status || ""} ${quoi} ${String(e.message || "").replace(/AIza[\w-]+|AQ\.[\w.-]+/g, "[clé]").slice(0, 220)}`.replace(/\s+/g, " ").trim();
+  if (statut === 429) return souci(V.length && V.every(v => String(v.quotaValue) === "0") || /limit: 0\b/.test(e.message || "") ? "indispo" : /PerDay/i.test(quoi) ? "jour" : "minute", detail, attente);
+  if (statut === 404) return souci("indispo", detail);
+  if (statut >= 500) return souci("panne", detail);
+  return souci(statut === 401 || statut === 403 || /API.?key/i.test(texte) ? "cle" : "ia", detail);
+}
+// Si tous les modèles échouent, on garde la raison la plus utile : ce qui passera bientôt, avant ce qui ne passera pas.
+const UTILE = ["minute", "panne", "lent", "ia", "jour", "indispo"];
 
 async function demander(modeles, cle, corps, delai) {
-  let err = new Error("ia");
+  const E = [];
   for (const [m, niveau] of modeles) {
     const envoi = n => fetch(URL_ + m + ":generateContent", { method: "POST", signal: AbortSignal.timeout(delai), headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: JSON.stringify(n ? { ...corps, generationConfig: { ...corps.generationConfig, thinkingConfig: { thinkingLevel: n } } } : corps) });
     let r;
     try { r = await envoi(niveau); if (r.status === 400 && niveau && !/API.?key/i.test(await r.clone().text())) r = await envoi(); }
-    catch (e) { if (e.name === "TimeoutError") { err = new Error("lent"); continue; } throw new Error("reseau"); }
+    catch (e) { if (e.name === "TimeoutError") { E.push(souci("lent", `${m} : pas de réponse en ${delai / 1000} s`)); continue; } throw souci("reseau", `${m} : ${e.message}`); }
     if (r.ok) {
-      let rep; try { rep = await r.json(); } catch { err = new Error("lent"); continue; }
+      let rep; try { rep = await r.json(); } catch { E.push(souci("lent", `${m} : réponse interrompue`)); continue; }
       const d = rep.candidates?.[0], t = (d?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
       const j = t.match(/\{[\s\S]*\}/);
-      try { return { d: JSON.parse(j[0]), g: d.groundingMetadata }; } catch { err = new Error("ia"); continue; }
+      try { return { d: JSON.parse(j[0]), g: d.groundingMetadata }; } catch { E.push(souci("ia", `${m} : réponse illisible (${d?.finishReason || rep.promptFeedback?.blockReason || "vide"})`)); continue; }
     }
-    if (r.status === 429) { err = new Error("quota"); continue; }
-    if (r.status === 404 || r.status >= 500) continue;
-    const t = await r.text(); throw new Error(/API.?key/i.test(t) || r.status === 403 || r.status === 401 ? "cle" : "ia");
+    const x = classer(r.status, await r.text().catch(() => ""), m); if (x.message === "cle") throw x; E.push(x);
   }
-  throw err;
+  const x = E.sort((a, b) => UTILE.indexOf(a.message) - UTILE.indexOf(b.message))[0]; x.detail = E.map(e => e.detail).join("\n"); throw x;
 }
 const s = String, n = x => Number(x) > 0 ? Math.round(Number(x)) : 0, COUL = { rouge: "R", blanc: "B", rose: "P", bulles: "S", doux: "D", orange: "O" };
 
@@ -51,6 +66,18 @@ cepages. degre : le nombre seul. service : température ou carafage conseillés.
   }, 15e3);
   const f = n(d.de), t = n(d.a), ok = t > 1950 && t < 2150 && (!f || f <= t);
   return { dos: { cep: v(d.cepages, 120), deg: v(d.degre, 20), srv: v(d.service, 60), gar: v(d.garde, 160), txt: v(d.texte, 500) }, f: ok ? f || t : 0, t: ok ? t : 0, acc: (Array.isArray(d.accords) ? d.accords : []).slice(0, 3).map(a => v(a, 80)).filter(Boolean), code: v(d.code, 30) };
+}
+
+/** Avis de l'IA, sans recherche en ligne : gratuit, mais jamais présenté comme une source. */
+export async function estimer(w, cle) {
+  const T = "STRING", I = "INTEGER", v = (x, n) => s(x ?? "").trim().slice(0, n);
+  const { d } = await demander(AVIS, cle, {
+    contents: [{ parts: [{ text: `Donne ton avis de connaisseur sur ce vin : « ${w.n} », ${w.y ? "millésime " + w.y : "sans millésime"}${w.r ? ", " + w.r : ""}${w.c ? `, ${Object.keys(COUL).find(k => COUL[k] === w.c)}` : ""}.
+de et a : première et dernière année conseillées pour le boire, en raisonnant sur ce vin précis : appellation, cépages, place de la cuvée dans la gamme du domaine, réputation du producteur, qualité du millésime, format. N'applique pas une durée unique à toute une couleur ou une région. 0 si tu ne peux pas te prononcer. explication : une phrase en français qui dit sur quoi repose cette estimation, et si tu connais cette cuvée ou seulement son appellation. appellation, cepages, service (température), carafage : seulement ce dont tu es sûr, sinon vide. N'invente rien.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["de", "a", "explication", "appellation", "cepages", "service", "carafage"], properties: { de: { type: I }, a: { type: I }, explication: { type: T }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T } } } }
+  }, 25e3);
+  let f = n(d.de), t = n(d.a); if (f > t) [f, t] = [t, f]; const ok = f > 1900 && t < 2150 && t >= (w.y || 0);
+  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: "", srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: "", com: "", txt: "", url: "" }, sav: [] }, f: ok ? f : 0, t: ok ? t : 0, web: false, src: [], prix: 0, x: v(d.explication, 400) };
 }
 
 export async function chercher(w, cle) {

@@ -1,22 +1,45 @@
 import { creerCave, lire, ecrire, csv, uid, vide, valeur, fusionner, completer as completerFiches } from "./donnees.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I } from "./dessin.js";
-import { ecrans, pl } from "./ecrans.js";
+import { ecrans, pl, VERSION, PLATS } from "./ecrans.js";
 import * as drive from "./drive.js";
-import { lireEtiquette, lireDos, chercher, idees } from "./ia.js";
+import { lireEtiquette, lireDos, chercher, estimer, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitLire } from "./reconnaitre.js";
 import { pointer, lieux, bilan, freres } from "./inventaire.js";
 import { suggerer } from "./rangement.js";
 import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
+import { exemple } from "./exemple.js";
 import { detourer, contourValable } from "./photo.js";
 
 const $ = s => document.querySelector(s), attendre = ms => new Promise(r => setTimeout(r, ms));
-const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", quota: "La limite gratuite de l'IA est atteinte pour l'instant. Réessaie plus tard.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA n'a pas su répondre." };
+const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", minute: "Trop de demandes en une minute. Réessaie dans un instant.", jour: "La limite gratuite du jour est atteinte. Elle repart demain matin.", indispo: "Google ne propose pas cette fonction avec ta clé.", panne: "L'IA de Google est surchargée. Réessaie dans quelques minutes.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA a répondu, mais sa réponse est illisible. Réessaie." };
 const dire = e => MSG[e?.message] || (e instanceof SyntaxError ? MSG.format : "Quelque chose n'a pas marché. Réessaie.");
 
+/** Prochain minuit en Californie, quand Google remet la limite du jour à zéro. */
+const remise = () => { const [h, m, s] = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Los_Angeles" }).split(":").map(Number); return new Date(Date.now() + (86400 - (h % 24) * 3600 - m * 60 - s) * 1e3); };
+const quand = d => `${d.toDateString() === new Date().toDateString() ? "aujourd'hui" : "demain"} vers ${d.toLocaleTimeString("fr-FR", { hour: "numeric", minute: "2-digit" }).replace(":00", "\u00a0h").replace(":", "\u00a0h\u00a0")}`;
+// Titre, ce qui s'est passé, quoi faire et quand. Le reste de l'appli continue toujours de marcher.
+const SOUCIS = {
+  minute: e => ["Un peu trop vite", "L'offre gratuite de Google limite le nombre de demandes par minute.", `C'est temporaire. Réessaie dans ${e.attente > 90 ? Math.ceil(e.attente / 60) + " minutes" : e.attente > 5 ? e.attente + " secondes" : "une minute"}.`],
+  jour: () => ["Limite du jour atteinte", "L'offre gratuite de Google limite le nombre de demandes par jour.", `C'est temporaire. Elle repart ${quand(remise())}. D'ici là, tu peux tout saisir à la main.`],
+  indispo: () => ["Pas disponible avec ta clé", "Google ne propose plus cette fonction, ou pas dans l'offre gratuite.", "Attendre n'y changera rien. Envoie une capture du détail technique pour que ce soit corrigé."],
+  panne: () => ["L'IA de Google est surchargée", "Le problème vient de Google, pas de ta cave.", "C'est temporaire. Réessaie dans quelques minutes."],
+  lent: () => ["Google met trop de temps à répondre", "Le réseau est faible ou Google est surchargé.", "C'est temporaire. Réessaie dans un moment."],
+  reseau: () => ["Pas de connexion", "Internet est nécessaire pour cette action.", "Réessaie une fois le réseau revenu. Ta cave reste utilisable."],
+  cle: () => ["La clé Gemini est refusée", "Elle est incomplète, supprimée ou bloquée par Google.", "Attendre n'y changera rien. Vérifie-la dans les réglages, ou crée-en une autre."],
+  ia: () => ["Réponse illisible", "L'IA a répondu, mais l'appli n'a rien pu en tirer.", "Réessaie une fois. Si ça recommence, envoie une capture du détail technique."]
+};
+let refaire = null;
+/** Explique une erreur dans une fenêtre qui reste à l'écran. */
+function expliquer(e, encore) {
+  const s = SOUCIS[e?.message]; if (!s) return dit(dire(e)); const [t, q, f] = s(e); refaire = encore || null; $("#toast").hidden = true;
+  $("#stitre").textContent = t; $("#squoi").textContent = q; $("#sfaire").textContent = f; $("#sdet").textContent = `${new Date().toLocaleString("fr-FR")}, version ${VERSION}\n${e.detail || e.message}`; $("#souci details").open = false;
+  $("#sencore").hidden = !encore || ["jour", "indispo", "cle"].includes(e.message); $("#scle").hidden = e.message !== "cle"; if (!$("#souci").open) $("#souci").showModal();
+}
+
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "" };
+const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [] };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -45,7 +68,7 @@ async function synchro(geste) {
   } catch (e) {
     if (["reseau", "session"].includes(e.message)) sy = ""; else { sy = "erreur"; SY.err = dire(e); }
     if (["refus", "fenetre"].includes(e.message)) refuse = true;
-    if (geste === "bouton") dit(dire(e));
+    if (geste === "bouton") expliquer(e, () => synchro("bouton"));
   }
   pastille();
 }
@@ -56,27 +79,50 @@ document.addEventListener("click", e => { if (R.fid && navigator.onLine && !driv
 let touche = Date.now(); document.addEventListener("pointerdown", () => { touche = Date.now(); }, true);
 setInterval(async () => { if (document.visibilityState !== "visible" || !navigator.onLine || !R.fid || !drive.connecte() || Date.now() - touche > 6e5) return; try { if (await drive.nouveaute()) synchro(false); } catch { } }, 2e4);
 
+// ---------- Installation, proposée par le navigateur quand elle est possible
+let installe = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installe = e; if (["reglages", "accueil"].includes(route()[0]) && !saisie()) dessiner(); });
+addEventListener("appinstalled", () => { installe = null; if (!saisie()) dessiner(); });
+const APP = { installee: () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, possible: () => !!installe, apple: () => /iPhone|iPad/.test(navigator.userAgent) };
+
 // ---------- Affichage
-const X = ecrans(C, E, SY), V = X.V;
+const X = ecrans(C, E, SY, APP), V = X.V;
 const route = () => { const h = decodeURIComponent(location.hash.slice(1)) || "accueil", i = h.indexOf("-"), v = i < 0 ? h : h.slice(0, i); return Object.hasOwn(V, v) ? [v, i < 0 ? "" : h.slice(i + 1)] : ["accueil", ""]; };
 let dernier = "", brouillon = null;
+const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Journal", reglages: "Réglages", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
+// Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
+const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
+const nomVolet = d => d.firstElementChild.firstChild.textContent.replace(/\d+/g, "").trim();
+const hauteurs = new Map(), pile = []; // position de chaque écran visité, rendue au retour en arrière
 function dessiner() {
-  const [v, a] = route(), y = scrollY, h = v + a, cx = $(".chips")?.scrollLeft || 0;
-  $("#app").innerHTML = V[v](a);
+  const [v, a] = route(), y = scrollY, h = v + a, meme = h === dernier, cx = $(".chips")?.scrollLeft || 0, actif = repere(document.activeElement);
+  const ouverts = meme ? [...document.querySelectorAll("#app details")].filter(d => d.open).map(nomVolet) : [];
+  try { $("#app").innerHTML = V[v](a); } catch (e) { console.error(e); $("#app").innerHTML = X.panne(); }
+  document.title = (TITRES[v] || $("#app h1")?.textContent || "Ma cave") + (v === "cave" ? "" : " · Ma cave");
+  if (meme) document.querySelectorAll("#app details").forEach(d => { if (ouverts.includes(nomVolet(d))) d.open = true; });
   if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; peindre(f); } }
-  const onglet = { vin: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "journal", cadrer: "ajout", reglages: "" }[v] ?? v;
+  const onglet = { vin: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "journal", cadrer: "ajout", reglages: "", apropos: "" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["journal", "Journal", "book"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
-  scrollTo(0, h === dernier ? y : 0);
+  let haut = meme ? y : 0;
+  if (!meme && dernier) { hauteurs.set(dernier, y); if (pile.at(-1) === h) { pile.pop(); haut = hauteurs.get(h) || 0; } else { pile.push(dernier); if (pile.length > 40) pile.shift(); } }
+  scrollTo(0, haut);
+  // Le lecteur d'écran et le clavier suivent : même bouton après un rafraîchissement, titre après un changement d'écran.
+  if (meme) { if (actif && document.activeElement === document.body) try { $(actif)?.focus({ preventScroll: true }); } catch { } } else if (dernier) { const t = $("#app h1"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
   const o = $(".ring"); if (v === "casier" && o) { const b = o.getBoundingClientRect(); if (b.bottom > innerHeight - 300 || b.top < 0) scrollBy(0, b.top - (innerHeight - 300) / 2); }
   dernier = h;
 }
+/** Ouvre le volet de ce nom s'il le faut, et amène un résultat à l'écran. */
+function montrer(sel, volet) {
+  if (volet) document.querySelectorAll("#app details").forEach(d => { if (nomVolet(d) === volet) { d.open = true; d.dataset.vise = 1; } });
+  const e = $(volet ? "#app details[data-vise]" : sel); if (e) { delete e.dataset.vise; e.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }
+}
 const aller = h => { if (decodeURIComponent(location.hash) === "#" + h) dessiner(); else location.hash = h; };
-function peindre(f) { if (!f.elements.w || !f.elements.o) return; f.querySelectorAll("[data-a=etoile]").forEach(b => b.classList.toggle("on", +b.dataset.v <= +f.elements.n.value)); f.querySelectorAll("[data-a=choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements[b.dataset.n].value)); }
+function peindre(f) { if (!f.elements.w || !f.elements.o) return; f.querySelectorAll("[data-a=etoile]").forEach(b => (b.classList.toggle("on", +b.dataset.v <= +f.elements.n.value), b.setAttribute("aria-pressed", b.dataset.v === f.elements.n.value))); f.querySelectorAll("[data-a=choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements[b.dataset.n].value)); }
 const noter = f => { if (!["cle", "google"].includes(f.dataset.f)) brouillon = { h: route().join(""), f: f.dataset.f, v: Object.fromEntries(new FormData(f)) }; };
 let minuteur, defaire = null;
-function dit(m, u) { defaire = u || null; const t = $("#toast"); t.textContent = m; if (u) { const b = document.createElement("button"); b.textContent = "Annuler"; b.dataset.a = "annuler"; t.append(b); } t.hidden = false; clearTimeout(minuteur); minuteur = setTimeout(() => t.hidden = true, u ? 7000 : Math.max(2800, m.length * 65)); }
+function dit(m, u) { defaire = u || null; const t = $("#toast"); t.textContent = m; $("#voix").textContent = m; if (u) { const b = document.createElement("button"); b.textContent = "Annuler"; b.dataset.a = "annuler"; t.append(b); } t.hidden = false; clearTimeout(minuteur); minuteur = setTimeout(() => t.hidden = true, u ? 10000 : Math.max(2800, m.length * 65)); }
 
 // ---------- Photos
 async function charger(fichier) {
@@ -119,19 +165,19 @@ async function photographier(p) {
     if (!l.n) throw new Error("ia");
     const secs = Math.max(1, Math.round((Date.now() - debut) / 1000)), brut = await carre(p, l.contour), net = await decoupe(p, l.contour);
     if (E.ajout !== A) return; const { contour, ...w } = l; Object.assign(A, { attend: 0, lu: 1, secs, brut, net, ph: net || brut, pf: !!net, code: E.code, trouve: ressemblances(l, connus()).map(w => w.id), w: { ...A.w, ...w } }); dernier = ""; dessiner();
-  } catch (e) { if (E.ajout !== A) return; E.ajout = null; dit(dire(e)); cadrer(p, ""); }
+  } catch (e) { if (E.ajout !== A) return; E.ajout = null; cadrer(p, ""); expliquer(e, () => { E.cadre = null; aller("ajout"); photographier(p); }); }
 }
 /** Photo du dos : code-barres lu sur l'appareil, texte lu par l'IA. id : fiche existante, sinon l'ajout en cours. */
 async function photoDos(p, id) {
   const A = id ? null : E.ajout; if (!id && !A) return; let [c] = await codes(await imageDe(p.src)), d = null, m = "";
   if (A) { A.dos = "cours"; garderForm(); dessiner(); } else dit("Lecture du dos…");
-  if (cle() && navigator.onLine) try { d = await lireDos(p.src, cle()); c ||= code13(d.code); } catch (e) { m = dire(e); }
+  if (cle() && navigator.onLine) try { d = await lireDos(p.src, cle()); c ||= code13(d.code); } catch (e) { m = dire(e); expliquer(e, () => photoDos(p, id)); }
   const w = A ? A.w : C.vin(id); if (!w || A && E.ajout !== A) return;
   const n = { ...w, ean: [...new Set([...(w.ean || []), ...(c ? [c] : [])])] };
-  if (d) { if (Object.values(d.dos).some(Boolean)) n.dos = d.dos; if (d.acc.length) n.acc = d.acc; if (d.t && !["moi", "web"].includes(w.fe)) Object.assign(n, { f: d.f, t: d.t, fe: "dos", fx: "" }); }
+  if (d) { if (Object.values(d.dos).some(Boolean)) n.dos = d.dos; if (d.acc.length) n.acc = [...new Set([...d.acc, ...(w.acc || [])])].slice(0, 9); if (d.t && !["moi", "web"].includes(w.fe)) Object.assign(n, { f: d.f, t: d.t, fe: "dos", fx: "" }); }
   const lu = [c && "code-barres", d && Object.values(d.dos).some(Boolean) && "infos du dos"].filter(Boolean); m ||= lu.length ? "Retenu : " + lu.join(" et ") + "." : "Rien de lisible au dos. Rapproche-toi et réessaie.";
-  if (!A) { const u = lu.length && C.poser([["vins", n]]); dessiner(); return dit(m, u || undefined); }
-  garderForm(); A.dos = lu.length ? "lu" : ""; A.w = n; if (c) A.code = c; if (d?.t && brouillon && !brouillon.v.t) Object.assign(brouillon.v, { f: n.f, t: n.t }); dessiner(); dit(m);
+  if (!A) { const u = lu.length && C.poser([["vins", n]]); dessiner(); if (d && lu.length) montrer("", "Au dos de la bouteille"); return $("#souci").open ? undefined : dit(m, u || undefined); }
+  garderForm(); A.dos = lu.length ? "lu" : ""; A.w = n; if (c) A.code = c; if (d?.t && brouillon && !brouillon.v.t) Object.assign(brouillon.v, { f: n.f, t: n.t }); dessiner(); if (!$("#souci").open) dit(m);
 }
 const garderForm = () => { const f = $("form[data-f=ajout]"); if (f) noter(f); };
 
@@ -161,7 +207,7 @@ async function invPhoto(p) {
   const [c] = await codes(await imageDe(p.src)), K = c ? parCode(c).filter(w => C.enCave(w.id).length) : []; let m;
   if (K.length) m = invVu(K, c);
   else if (!cle() || !navigator.onLine) m = "Sans réseau ou sans clé Gemini, cherche-la par son nom.";
-  else { dit("Lecture de l'étiquette…"); try { const l = await lireEtiquette(p.src, cle()), L = ressemblances(l, C.vins()); if (L.length && L[0].y === l.y && l.y) m = invPointer(L[0].id, c); else if (L.length) { E.ic = { L: L.map(w => w.id), code: c || "" }; dessiner(); } else { E.ic = { L: [], code: c || "" }; dessiner(); m = `Pas dans ta cave : ${l.n || "étiquette illisible"}. Cherche-la par son nom.`; } } catch (e) { m = dire(e); } }
+  else { dit("Lecture de l'étiquette…"); try { const l = await lireEtiquette(p.src, cle()), L = ressemblances(l, C.vins()); if (L.length && L[0].y === l.y && l.y) m = invPointer(L[0].id, c); else if (L.length) { E.ic = { L: L.map(w => w.id), code: c || "" }; dessiner(); } else { E.ic = { L: [], code: c || "" }; dessiner(); m = `Pas dans ta cave : ${l.n || "étiquette illisible"}. Cherche-la par son nom.`; } } catch (e) { expliquer(e, () => invPhoto(p)); } }
   if (m) dit(m); else $("#toast").hidden = true;
 }
 
@@ -180,7 +226,10 @@ async function lireEnAttente() {
 
 // ---------- Apogée et prix
 async function completer(id) {
-  const w = C.vin(id), r = await chercher(w, cle()), a = C.vin(id); if (!a) return null; const n = { ...a };
+  const w = C.vin(id); let r;
+  // Recherche en ligne si la clé y a droit. Sinon, on retient le refus un mois et on demande un avis à l'IA.
+  if (!(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
+  r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
   if (r.t && !["moi", "dos"].includes(a.fe) && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, fe: r.web ? "web" : "est", fx: r.x });
   // Ce qui a été saisi à la main n'est jamais remplacé.
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
@@ -189,6 +238,9 @@ async function completer(id) {
   if (r.prix) n.px = { v: r.prix, d: Date.now() }; // proposé, jamais ajouté à l'historique sans accord
   return { r, annuler: C.poser([["vins", n]]) };
 }
+
+/** Ce qui a changé sur la fiche, en clair. */
+const apports = (a, b) => [(a.f !== b.f || a.t !== b.t) && b.t ? `Apogée : de ${b.f} à ${b.t}${a.t ? ` (avant : ${a.f} à ${a.t})` : ""}` : "", ...Object.entries({ app: "Appellation", cep: "Cépages", deg: "Degré", srv: "Service", car: "Carafage" }).map(([k, l]) => b.tk[k] && b.tk[k] !== a.tk[k] ? `${l} : ${b.tk[k]}` : ""), b.vg.nom && b.vg.nom !== a.vg.nom ? "Vigneron : " + b.vg.nom : "", b.px && b.px.d !== a.px?.d ? `Prix vu : ${b.px.v.toLocaleString("fr-FR")} €, à confirmer dans « Valeur »` : ""].filter(Boolean);
 
 // ---------- Actions
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
@@ -208,7 +260,7 @@ function poserIci(k) {
   dessiner(); if (z.zone) dit("Rangée : " + z.n + ".");
 }
 /** Le vin reconnu garde le code-barres et, s'il n'en a pas, la photo. */
-function retenir(id) { const a = E.ajout, w = C.vin(id); if (!a || !w) return; const n = { ...w }; if (a.code && !w.ean.includes(a.code)) n.ean = [...w.ean, a.code]; if (!w.ph && a.ph) Object.assign(n, { ph: a.ph, pf: a.pf }); if (n.ean !== w.ean || n.ph !== w.ph) C.poser([["vins", n]]); E.code = ""; }
+function retenir(id) { const a = E.ajout, w = C.vin(id); if (!a || !w) return; const n = { ...w }; if (a.code && !w.ean.includes(a.code)) n.ean = [...w.ean, a.code]; if ((!w.ph || w.pw) && a.ph) Object.assign(n, { ph: a.ph, pf: a.pf, pw: null }); if (n.ean !== w.ean || n.ph !== w.ph) C.poser([["vins", n]]); E.code = ""; }
 const aDroite = (rows = 3) => { const L = C.casiers(); return { x: L.length ? Math.max(...L.map(r => r.x + r.cols)) + 1 : 0, y: Math.max(rows, ...L.map(r => r.y + r.rows)) - rows }; };
 const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r => r.n); let i = 2; while (L.includes(b + " " + i)) i++; return b + " " + i; };
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
@@ -264,7 +316,27 @@ const A = {
   invAjouter(d) { const p = R.inv.plus[+d.v], [b] = bouteilles(p.w, 1), r = C.casier(p.l); b[1].k = r?.zone ? p.l + ":0:0" : ""; C.poser([b]); R.inv.plus.splice(+d.v, 1); R.inv.vus[b[1].id] = r?.zone ? p.l : ""; garderInv(); dessiner(); dit(r?.zone ? "Bouteille ajoutée." : "Bouteille ajoutée, à ranger."); }, invIgnorer(d) { R.inv.plus.splice(+d.v, 1); garderInv(); dessiner(); },
   invFin() { garderReglages({ inv: null, invFait: Date.now() }); aller("cave"); dit("Inventaire terminé."); },
   autresVite() { E.vite += 3; dessiner(); },
-  async repas(d) { if (E.repas) return; E.repas = d.id; dessiner(); let m, u; try { const w = C.vin(d.id), p = await idees({ ...w, vieux: w.t && w.t <= new Date().getFullYear() }, w.acc, cle()); if (p.length) u = C.poser([["vins", { ...C.vin(d.id), acc: p }]]); m = p.length ? "Nouvelles idées trouvées." : "Pas d'idée cette fois."; } catch (e) { m = dire(e); } E.repas = ""; dessiner(); dit(m, u); },
+  async repas(d) {
+    if (E.repas) return; E.repas = d.id; E.neufs = null; dessiner(); let x;
+    try {
+      const w = C.vin(d.id), avant = w.acc.length ? w.acc : PLATS[w.c] || [], vu = new Set(avant.map(a => a.toLowerCase())), p = (await idees({ ...w, vieux: w.t && w.t <= new Date().getFullYear() }, avant, cle())).filter(a => !vu.has(a.toLowerCase()));
+      if (p.length) C.poser([["vins", { ...C.vin(d.id), acc: [...p, ...avant].slice(0, 9) }]]); E.neufs = { id: d.id, n: p.length };
+    } catch (e) { x = e; }
+    E.repas = ""; dessiner(); if (x) return expliquer(x, () => A.repas(d)); montrer("#neufs"); $("#voix").textContent = E.neufs.n ? "Nouvelles idées de repas : " + C.vin(d.id).acc.slice(0, E.neufs.n).join(", ") : "Pas de nouvelle idée.";
+  },
+  async essayer() { if (C.vins().length || R.fid) return; fusionner(etat, lire(exemple())); garderReglages({ demo: 1, sale: 0 }); await local(); dessiner(); scrollTo(0, 0); dit("Voici une cave d'exemple. Touche à tout, rien n'est envoyé."); },
+  async finEssai() { await quitterExemple(); aller("accueil"); scrollTo(0, 0); dit("Exemple effacé. À toi."); },
+  async installer() { if (!installe) return; const i = installe; installe = null; i.prompt(); await i.userChoice.catch(() => { }); dessiner(); },
+  fermerSouci() { $("#souci").close(); }, encoreSouci() { $("#souci").close(); const f = refaire; refaire = null; f?.(); }, souciCle() { $("#souci").close(); aller("reglages"); },
+  // Essai provisoire : ce moteur accepte-t-il les appels d'une page web ? Aucune donnée de la cave n'est envoyée.
+  async testMoteur() {
+    if (E.test === "…") return; E.test = "…"; dessiner(); const u = "https://api.tavily.com/search", o = { method: "POST", signal: AbortSignal.timeout(12e3) };
+    try { const r = await fetch(u, { ...o, headers: { "Content-Type": "application/json", Authorization: "Bearer essai" }, body: '{"query":"essai"}' }); E.test = `OUI : le moteur répond à l'appli (code ${r.status}).`; }
+    catch { try { await fetch(u, { ...o, signal: AbortSignal.timeout(12e3), mode: "no-cors", body: "{}" }); E.test = "NON : le moteur est joignable, mais il refuse les appels d'une page web."; } catch { E.test = "INDÉCIS : le moteur est injoignable. Vérifie le réseau et réessaie."; } }
+    dessiner(); montrer("#test");
+  },
+  voirMaj() { E.filtre = "maj"; E.q = ""; aller("vins"); },
+  recharger() { location.hash = "accueil"; location.reload(); },
   decor(d) { garderReglages({ deco: d.k }); habiller(d.k); dessiner(); },
   codeBarres(d) {
     if (d.pour === "vin") return lecteur(c => { const w = C.vin(d.id); C.poser([["vins", { ...w, ean: [...new Set([...w.ean, c])] }]]); dessiner(); dit("Code-barres retenu."); return true; });
@@ -280,19 +352,19 @@ const A = {
     const plan = Object.fromEntries(Object.entries(C.plan()).map(([k, b]) => [k, C.vin(b.w)])), P = toutPlacer(C.aRanger(), C.vin, C.casiers(), plan), u = C.poser(P.map(([b, k]) => ["bts", { ...b, k }])), reste = C.aRanger().length;
     dessiner(); scrollTo(0, 0); dit(`${pl(P.length, "bouteille")} ${P.length > 1 ? "placées" : "placée"} sur le plan.${reste ? " Reste " + reste + " à identifier ou sans place." : ""}`, () => { u(); if (T.length) C.poser(avant); });
   },
-  memeVin(d) { const B = bouteilles(d.id, E.ajout.q || 1), w = C.vin(d.id); C.poser([...B, ...(!w.ph && E.ajout.ph ? [["vins", { ...w, ph: E.ajout.ph }]] : [])]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); },
+  memeVin(d) { const B = bouteilles(d.id, E.ajout.q || 1), w = C.vin(d.id); C.poser([...B, ...((!w.ph || w.pw) && E.ajout.ph ? [["vins", { ...w, ph: E.ajout.ph, pf: E.ajout.pf, pw: null }]] : [])]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); },
   plusTard() { const p = E.ajout; ajouter({ ...neuf(), n: "Étiquette à lire", ph: p.ph, todo: 1 }, p.q || 1); },
   async cadre() {
     const c = E.cadre, m = Math.min(c.w, c.h) / c.z, ph = await decouper(c.src, (c.w - m) / 2 - c.x * m, (c.h - m) / 2 - c.y * m, m), p = { src: c.src, w: c.w, h: c.h }; E.cadre = null;
-    if (c.id === "ajout") { Object.assign(E.ajout, { ph, brut: ph, net: "", pf: false }); history.back(); } else if (c.id) { C.poser([["vins", { ...C.vin(c.id), ph, pf: 0 }]]); history.back(); }
+    if (c.id === "ajout") { Object.assign(E.ajout, { ph, brut: ph, net: "", pf: false }); history.back(); } else if (c.id) { C.poser([["vins", { ...C.vin(c.id), ph, pf: 0, pw: null }]]); history.back(); }
     else { E.ajout = { w: neuf(), ph, p, src: p.src, msg: cle() && !navigator.onLine ? "Pas de réseau : remplis la fiche, ou laisse l'IA la lire plus tard." : "" }; aller("ajout"); }
   },
   autrePhoto() { const a = E.ajout; a.pf = !a.pf; a.ph = a.pf ? a.net : a.brut; const f = $("form[data-f=ajout]"); if (f) noter(f); dessiner(); },
   async cadrerSeul() {
     const c = E.cadre; if (!c || c.attend) return; c.attend = 1; dessiner(); let ph = "", m = "Je n'ai pas trouvé le bord de l'étiquette. Cadre-la à la main.";
-    try { ph = await decoupe(c, (await lireEtiquette(c.src, cle())).contour); } catch (e) { m = dire(e); }
+    try { ph = await decoupe(c, (await lireEtiquette(c.src, cle())).contour); } catch (e) { m = ""; expliquer(e, () => A.cadrerSeul()); }
     if (E.cadre !== c) return; c.attend = 0; if (!ph) { dessiner(); return dit(m); }
-    E.cadre = null; if (c.id === "ajout") Object.assign(E.ajout, { ph, net: ph, brut: E.ajout.brut || E.ajout.ph, pf: true }); else C.poser([["vins", { ...C.vin(c.id), ph, pf: 1 }]]); history.back();
+    E.cadre = null; if (c.id === "ajout") Object.assign(E.ajout, { ph, net: ph, brut: E.ajout.brut || E.ajout.ph, pf: true }); else C.poser([["vins", { ...C.vin(c.id), ph, pf: 1, pw: null }]]); history.back();
   },
   prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: "Prix en ligne, repéré par l'IA" }] }]]); dessiner(); dit("Prix ajouté à l'historique.", u); }, prixNon(d) { C.poser([["vins", { ...C.vin(d.id), px: null }]]); dessiner(); },
   oterPrix(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, h: w.h.filter((_, i) => i !== +d.v) }]]); dessiner(); dit("Relevé retiré.", u); },
@@ -303,16 +375,26 @@ const A = {
       if (navigator.share) await navigator.share(o); else { await navigator.clipboard.writeText(texte); dit("Message copié."); }
     } catch (e) { if (e.name !== "AbortError") dit("Le partage n'a pas marché. Réessaie."); }
   },
-  async chercher(d) { if (E.cherche) return; E.cherche = d.id; dessiner(); let m, u; try { const r = await completer(d.id); m = !r ? "" : r.r.web ? "Apogée trouvée en ligne." : r.r.t ? "Pas d'apogée publiée : c'est une estimation." : "Recherche terminée. Pas d'apogée fiable pour ce vin."; u = r?.annuler; } catch (e) { m = dire(e); } E.cherche = ""; if (!saisie()) dessiner(); if (m) dit(m, u); },
+  async chercher(d) {
+    if (E.cherche) return; E.cherche = d.id; E.apport = null; dessiner(); let u, x; const a = C.vin(d.id);
+    try { const r = await completer(d.id); u = r?.annuler; const b = C.vin(d.id); if (b) E.apport = { id: d.id, web: r?.r.web, L: apports(a, b), x: r?.r.x || "" }; } catch (e) { x = e; }
+    E.cherche = ""; if (!saisie()) dessiner(); if (x) return expliquer(x, () => A.chercher(d)); montrer("#apport"); dit("Fiche complétée.", u);
+  },
   async lot() {
     const ids = C.vins().filter(w => !w.todo && !w.fo).map(w => w.id), L = E.lot = { i: 0, n: ids.length }; dessiner(); let m = "Recherche terminée.", web = 0;
-    for (const id of ids) { if (E.lot !== L) return; L.i++; pastille(); try { if ((await completer(id))?.r.web) web++; } catch (e) { if (e.message !== "ia") { m = dire(e); break; } } if (L.i < L.n) await attendre(7000); }
-    if (E.lot !== L) return; E.lot = null; if (!saisie()) dessiner(); dit(`${m} ${web ? pl(web, "apogée") + " avec source." : ""}`);
+    let x = null, rate = 0;
+    for (let k = 0; k < ids.length; k++) {
+      if (E.lot !== L) return; L.i = k + 1; pastille();
+      try { if ((await completer(ids[k]))?.r.web) web++; }
+      catch (e) { if (e.message === "minute" && rate < 3) { rate++; k--; await attendre(Math.min(90, e.attente || 60) * 1e3); continue; } if (e.message !== "ia") { x = e; break; } }
+      rate = 0; if (L.i < L.n) await attendre(7000);
+    }
+    if (E.lot !== L) return; E.lot = null; E.maj = ids.filter(i => C.vin(i)?.fo); if (!saisie()) dessiner(); x ? expliquer(x) : dit(web ? `${m} ${pl(web, "apogée")} avec source.` : "Terminé. Les apogées trouvées sont des estimations de l'IA.");
   }, stopLot() { E.lot = null; dessiner(); },
-  async driveConnexion() { try { if (await drive.retrouver()) { E.rien = false; dessiner(); await synchro("bouton"); aller("accueil"); } else { E.rien = true; if (route()[0] === "reglages") dessiner(); else aller("reglages"); } } catch (e) { dit(dire(e)); } },
+  async driveConnexion() { try { if (R.demo) { await quitterExemple(); dessiner(); } if (await drive.retrouver()) { E.rien = false; dessiner(); await synchro("bouton"); aller("accueil"); } else { E.rien = true; if (route()[0] === "reglages") dessiner(); else aller("reglages"); } } catch (e) { dit(dire(e)); } },
   autreCompte() { drive.deconnecter(); E.rien = false; dessiner(); },
-  async driveMien() { try { await drive.ouvrirMaCave(); refuse = false; dessiner(); await synchro("bouton"); } catch (e) { dit(dire(e)); } },
-  async driveRejoindre() { try { if (await drive.rejoindre()) { garderReglages({ invite: "" }); await synchro("bouton"); aller("accueil"); } } catch (e) { dit(dire(e)); } },
+  async driveMien() { try { await quitterExemple(); await drive.ouvrirMaCave(); refuse = false; dessiner(); await synchro("bouton"); } catch (e) { dit(dire(e)); } },
+  async driveRejoindre() { try { await quitterExemple(); if (await drive.rejoindre()) { garderReglages({ invite: "" }); await synchro("bouton"); aller("accueil"); } } catch (e) { dit(dire(e)); } },
   synchro() { refuse = false; synchro("bouton"); }, detacher() { drive.deconnecter(); sy = ""; dessiner(); dit("Déconnecté. La cave reste sur ce téléphone."); },
   async inviter() { if (!navigator.share) return A.copierLien(); try { await navigator.share({ title: "Ma cave", text: "Rejoins notre cave à vin", url: lienInvitation() }); } catch (e) { if (e.name !== "AbortError") dit("L'envoi n'a pas marché. Essaie « Copier le lien »."); } },
   async copierLien() { try { await navigator.clipboard.writeText(lienInvitation()); dit("Lien copié."); } catch { dit("La copie n'a pas marché. Essaie « Envoyer le lien »."); } },
@@ -336,11 +418,14 @@ const F = {
   picker(f) { garderReglages({ cle: new FormData(f).get("cle").trim() }); document.activeElement?.blur(); partagerCle(); dessiner(); }
 };
 
+/** Efface la cave d'exemple. Elle n'est jamais mélangée à une vraie cave. */
+async function quitterExemple() { if (!R.demo) return; clearTimeout(ecriture); for (const t of ["vins", "bts", "cas", "reg"]) for (const id of Object.keys(etat[t])) delete etat[t][id]; garderReglages({ demo: 0, sale: 0, inv: null }); await local(); }
+
 async function importer(fichier) {
   if (!fichier) return;
   try {
-    const texte = await fichier.text(), brut = JSON.parse(texte);
-    if (brut?.complement) { const L = completerFiches(etat, brut), u = L.length && C.poser(L); aller("accueil"); return dit(L.length ? pl(L.length, "fiche") + (L.length > 1 ? " complétées." : " complétée.") : "Tes fiches sont déjà complètes.", u || undefined); }
+    const texte = await fichier.text(), brut = JSON.parse(texte); if (R.demo) { lire(brut); await quitterExemple(); }
+    if (brut?.complement || brut?.etiquettes) { const L = completerFiches(etat, brut), u = L.length && C.poser(L); E.maj = L.map(([, w]) => w.id); if (L.length) { E.filtre = "maj"; E.q = ""; aller("vins"); } return dit(L.length ? pl(L.length, "fiche") + (L.length > 1 ? " complétées." : " complétée.") : "Tes fiches sont déjà complètes.", u || undefined); }
     const d = lire(brut), n = C.enCave().length; d.reg = {};
     // Casiers : un fichier choisi à la main l'emporte sur les réglages en place. Un fichier de casiers seul remplace la disposition.
     const seul = !Object.keys(d.vins).length, memes = (a, b) => JSON.stringify({ ...a, u: 0 }) === JSON.stringify({ ...b, u: 0 });
@@ -352,7 +437,7 @@ async function importer(fichier) {
 }
 
 // ---------- Événements
-document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled && Object.hasOwn(A, b.dataset.a)) A[b.dataset.a](b.dataset, b); });
+document.addEventListener("click", e => { if (e.target.id === "zoom") return A.fermerZoom(); if (e.target.id === "lecteur") return A.fermerLecteur(); const b = e.target.closest("[data-a]"); if (b && !b.disabled && Object.hasOwn(A, b.dataset.a)) A[b.dataset.a](b.dataset, b); });
 document.addEventListener("keydown", e => { const b = e.target.closest?.("g[data-a]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); A[b.dataset.a]?.(b.dataset, b); } });
 document.addEventListener("submit", e => { e.preventDefault(); const f = e.target; brouillon = null; F[f.dataset.f](f); });
 document.addEventListener("input", e => { const t = e.target; if (t.id === "iq") { E.iq = t.value; $("#ihits").innerHTML = X.invCherche(); } else if (t.id === "hq") { E.hq = t.value; $("#hhits").innerHTML = X.chercherVite(); } else if (t.id === "q") { E.q = t.value; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
@@ -380,7 +465,7 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; E.bouge = v === "casiers"; E.suppr = ""; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; E.bouge = v === "casiers"; E.suppr = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 addEventListener("online", () => { lireEnAttente(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });
 
