@@ -188,19 +188,68 @@ async function photoDos(p, id) {
 const garderForm = () => { const f = $("form[data-f=ajout]"); if (f) noter(f); };
 
 // ---------- Lecteur de codes-barres
-let flux = null, prendre = null;
+let flux = null, prendre = null, seance = 0, ouvre = false, objectifs = [];
+const piste = () => flux?.getVideoTracks()[0], capacites = () => { try { return piste()?.getCapabilities?.() || {}; } catch { return {}; } };
+const regler = async o => { try { await piste().applyConstraints({ advanced: [o] }); return true; } catch { return false; } };
+/** Ouvre un objectif et demande la mise au point continue. Renvoie vrai si l'objectif sait la faire. */
+async function filmer(id) {
+  flux?.getTracks().forEach(t => t.stop()); flux = null; const v = $("#lvid");
+  const f = await navigator.mediaDevices.getUserMedia({ video: { ...(id ? { deviceId: { exact: id } } : { facingMode: "environment" }), width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  flux = f; v.srcObject = f; await v.play().catch(() => { });
+  // Sur Android, les capacités de l'objectif n'arrivent parfois qu'après les premières images.
+  for (let i = 0; i < 6 && !capacites().focusMode && flux === f; i++) await attendre(80);
+  return !!capacites().focusMode?.includes("continuous") && await regler({ focusMode: "continuous" });
+}
+/** Caméras arrière du téléphone, l'objectif principal d'abord : sur Android c'est le plus petit numéro, « camera2 0 ».
+    Les suivants sont le grand-angle, souvent sans mise au point, et le téléobjectif, flou de près. */
+const numero = d => +(/camera2? (\d+)/.exec(d.label)?.[1] ?? 99);
+const arrieres = async () => { try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && /back|rear|environment|arri[eè]re/i.test(d.label)).sort((a, b) => numero(a) - numero(b)); } catch { return []; } };
+function boutonsCamera() {
+  const c = capacites(), i = objectifs.findIndex(d => d.deviceId === piste()?.getSettings?.().deviceId);
+  $("#llampe").hidden = !c.torch; $("#llampe").setAttribute("aria-pressed", "false"); $("#lzoom").hidden = !(c.zoom?.max >= 2); $("#lzoom").setAttribute("aria-pressed", "false");
+  $("#lobj").hidden = objectifs.length < 2; $("#lobj").textContent = `Objectif ${i + 1 || 1} sur ${objectifs.length}`;
+}
 /** Ouvre l'appareil photo. vu(code) est appelé pour chaque code lu deux fois de suite ; le lecteur se ferme si vu() renvoie vrai.
     photo(p), facultatif, reçoit l'image quand on touche le déclencheur : code-barres et étiquette sur le même écran. */
 async function lecteur(vu, photo, message = "Place le code-barres dans le cadre.") {
-  const d = $("#lecteur"), v = $("#lvid"); if (flux) return; $("#lmsg").textContent = message;
-  let f; try { f = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } }); } catch (e) { E.sansCam = e.name || 1; if (route()[0] === "ajout") return dessiner(); return dit(e.name === "NotFoundError" ? "Aucun appareil photo trouvé sur cet appareil." : "L'appli n'a pas accès à l'appareil photo. Autorise-le dans le navigateur."); }
-  flux = f; prendre = photo || null; $("#lphoto").hidden = $("#lgal").hidden = !photo; const piste = f.getVideoTracks()[0]; $("#llampe").hidden = !piste?.getCapabilities?.().torch; $("#llampe").setAttribute("aria-pressed", "false");
-  v.srcObject = f; d.showModal(); await v.play().catch(() => { }); let avant = "";
-  while (flux === f && d.open) { const [c] = await codes(v); if (flux !== f) return; if (c && c === avant) { navigator.vibrate?.(60); avant = ""; if (await vu(c)) { if (flux === f) fermerLecteur(); return; } await attendre(1200); } else avant = c || ""; await attendre(120); }
+  const d = $("#lecteur"), v = $("#lvid"); if (flux || d.open || ouvre) return; ouvre = true; const n = ++seance, fini = () => n !== seance; $("#lmsg").textContent = "J'ouvre l'appareil photo…"; for (const i of ["linfo", "lobj", "lzoom", "llampe", "lphoto", "lgal", "lapp"]) $("#" + i).hidden = true; d.showModal();
+  try {
+    let net; try { net = await filmer(R.objectif); } catch (e) { if (!R.objectif || e.name === "NotAllowedError") throw e; garderReglages({ objectif: "" }); net = await filmer(); }
+    objectifs = await arrieres();
+    // Certains téléphones donnent d'abord le grand-angle, à distance fixe : on passe à l'objectif principal, sinon au premier qui fait la mise au point.
+    if (!R.objectif && objectifs.length > 1) {
+      const premier = piste()?.getSettings?.().deviceId, essais = objectifs.filter(o => o.deviceId !== premier && (!net || numero(o) < numero(objectifs.find(x => x.deviceId === premier) || o))); let bon = "";
+      for (const o of essais.slice(0, 4)) if (fini()) break; else if (await filmer(o.deviceId).catch(() => false)) { bon = o.deviceId; break; }
+      if (bon) garderReglages({ objectif: bon }); else if (essais.length && !fini()) await filmer(premier);
+    }
+  } catch (e) { flux?.getTracks().forEach(t => t.stop()); flux = null; if (fini()) return; fermerLecteur(); E.sansCam = e.name || 1; if (route()[0] === "ajout") return dessiner(); return dit(e.name === "NotFoundError" ? "Aucun appareil photo trouvé sur cet appareil." : "L'appli n'a pas accès à l'appareil photo. Autorise-le dans le navigateur."); } finally { ouvre = false; }
+  if (fini()) { flux?.getTracks().forEach(t => t.stop()); flux = null; return; } prendre = photo || null; $("#lphoto").hidden = $("#lgal").hidden = !photo; $("#lapp").hidden = !photo || !matchMedia("(pointer:coarse)").matches; boutonsCamera(); const m = capacites().focusMode;
+  $("#lmsg").textContent = message + (m?.includes("single-shot") ? " Si c'est flou, touche l'image." : photo && !m?.includes("continuous") && !$("#lapp").hidden ? " Si c'est flou, ouvre plutôt l'appareil photo du téléphone." : ""); let avant = "";
+  while (!fini() && d.open) { const [c] = v.videoWidth ? await codes(v) : []; if (fini()) return; if (c && c === avant) { navigator.vibrate?.(60); avant = ""; if (await vu(c)) { if (!fini()) fermerLecteur(); return; } await attendre(1200); } else avant = c || ""; await attendre(120); }
 }
-function fermerLecteur() { flux?.getTracks().forEach(t => t.stop()); flux = prendre = null; $("#lvid").srcObject = null; if ($("#lecteur").open) $("#lecteur").close(); }
+function fermerLecteur() { seance++; flux?.getTracks().forEach(t => t.stop()); flux = prendre = null; $("#lvid").srcObject = null; if ($("#lecteur").open) $("#lecteur").close(); }
+/** Toucher l'image : mise au point à cet endroit, puis retour à la mise au point continue. */
+$("#lvid").addEventListener("click", async e => {
+  const c = capacites(), v = e.target, b = v.getBoundingClientRect(), k = Math.max(b.width / v.videoWidth, b.height / v.videoHeight), borne = x => Math.min(1, Math.max(0, x)); if (!c.focusMode?.includes("single-shot")) return;
+  const f = flux, i = $("#lpoint"); i.style.left = e.clientX - b.left + "px"; i.style.top = e.clientY - b.top + "px"; i.hidden = false;
+  const p = { x: borne(((e.clientX - b.left - b.width / 2) / k + v.videoWidth / 2) / v.videoWidth), y: borne(((e.clientY - b.top - b.height / 2) / k + v.videoHeight / 2) / v.videoHeight) };
+  await regler({ ...(c.pointsOfInterest || "pointsOfInterest" in navigator.mediaDevices.getSupportedConstraints() ? { pointsOfInterest: [p] } : {}), focusMode: "single-shot" }) || await regler({ focusMode: "single-shot" }); await attendre(2500); i.hidden = true; if (flux === f && c.focusMode.includes("continuous")) regler({ focusMode: "continuous" });
+});
+/** Photo prise par l'appareil lui-même, mise au point comprise. Rien si le téléphone tarde ou refuse. */
+async function vraiePhoto() {
+  if (!globalThis.ImageCapture || !piste()) return null;
+  try { const b = await Promise.race([new ImageCapture(piste()).takePhoto(), attendre(3000).then(() => null)]); return b ? await charger(b) : null; } catch { return null; }
+}
+/** Ce que l'appareil photo sait faire ici, à envoyer en capture d'écran si l'image reste floue. */
+async function infosCamera() {
+  const c = capacites(), r = piste()?.getSettings?.() || {}; let m = ""; try { m = (await navigator.userAgentData.getHighEntropyValues(["model", "platformVersion"])); m = `${m.model || "?"}, Android ${m.platformVersion || "?"}`; } catch { }
+  return [`Ma cave ${VERSION}`, `Appareil : ${m || "non précisé"}`, `Navigateur : ${/(?:SamsungBrowser|Firefox|Edg\w*|Chrome|Version)\/[\d.]+/.exec(navigator.userAgent)?.[0] || "?"}`, `Objectif : ${piste()?.label || "?"}`, `Image : ${r.width || "?"} × ${r.height || "?"}`, `Mise au point : ${r.focusMode || "?"} (possible : ${c.focusMode?.join(", ") || "aucune indiquée"})`, `Distance : ${c.focusDistance ? `${r.focusDistance ?? "?"} (${c.focusDistance.min} à ${c.focusDistance.max})` : "non indiquée"}`, `Zoom : ${c.zoom ? `${c.zoom.min} à ${c.zoom.max}` : "non"}`, `Photo directe : ${globalThis.ImageCapture ? "oui" : "non"}`, `Objectifs arrière : ${objectifs.length}`, ...objectifs.map(o => "  " + o.label)].join("\n");
+}
 // Le geste retour d'Android et la touche Échap ferment la fenêtre sans passer par le bouton : il faut aussi éteindre l'appareil photo.
-$("#lecteur").addEventListener("close", () => { if (!flux || $("#lecteur").open) return; fermerLecteur(); if (route()[0] === "ajout" && E.code) dessiner(); });
+$("#lecteur").addEventListener("close", () => { if (!flux && !ouvre || $("#lecteur").open) return; fermerLecteur(); if (route()[0] === "ajout" && E.code) dessiner(); });
+// L'appareil photo du téléphone a besoin de la caméra : on la lui laisse. S'il est fermé sans photo, on revient à l'écran d'avant.
+$("#lphone").addEventListener("click", () => flux?.getTracks().forEach(t => t.stop()));
+$("#lphone").addEventListener("cancel", () => fermerLecteur());
 /** Garde seulement ce qui était visible à l'écran, réduit à la taille utile pour lire l'étiquette. */
 function capture(v) {
   const L = v.videoWidth, H = v.videoHeight, b = v.getBoundingClientRect(), k = Math.max(b.width / L, b.height / H), l = Math.min(L, b.width / k), h = Math.min(H, b.height / k), r = Math.min(1, 1400 / Math.max(l, h)), c = document.createElement("canvas");
@@ -409,7 +458,13 @@ const A = {
     if (d.pour === "ajout") { garderForm(); return lecteur(c => { if (E.ajout) E.ajout.code = c; dessiner(); dit("Code-barres retenu."); return true; }); }
     lecteur(c => { codeLu(c); return true; });
   }, fermerLecteur() { fermerLecteur(); if (route()[0] === "ajout" && E.code) dessiner(); }, scanner,
-  declencher() { const v = $("#lvid"), f = prendre; if (!f || !v.videoWidth) return; const p = capture(v); fermerLecteur(); f(p); },
+  async declencher(d, b) {
+    const v = $("#lvid"), f = prendre, n = seance; if (!f || !v.videoWidth || b.disabled) return; const image = capture(v); b.disabled = true; $("#lmsg").textContent = "Photo en cours, ne bouge pas.";
+    const p = await vraiePhoto(); b.disabled = false; if (n !== seance) return; fermerLecteur(); f(p || image);
+  },
+  async objectif() { const i = objectifs.findIndex(o => o.deviceId === piste()?.getSettings?.().deviceId), o = objectifs[(i + 1) % objectifs.length]; if (!o) return; try { await filmer(o.deviceId); garderReglages({ objectif: o.deviceId }); } catch { await filmer(R.objectif).catch(() => fermerLecteur()); } if (!$("#lecteur").open) return flux?.getTracks().forEach(t => t.stop()); boutonsCamera(); },
+  async zoom(d, b) { const on = b.getAttribute("aria-pressed") !== "true", z = capacites().zoom; if (z && await regler({ zoom: on ? 2 : Math.max(1, z.min) })) b.setAttribute("aria-pressed", on); },
+  async infosCamera() { const i = $("#linfo"); i.hidden = !i.hidden; if (!i.hidden) i.textContent = await infosCamera(); },
   async lampe(d, b) { const on = b.getAttribute("aria-pressed") !== "true"; try { await flux.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); b.setAttribute("aria-pressed", on); } catch { b.hidden = true; } }, oublierCode() { E.code = ""; dessiner(); },
   trouveOu(d) { retenir(d.id); A.ou(d); }, trouveOuvre(d) { retenir(d.id); aller("sortie-" + d.id); }, trouvePlus(d) { retenir(d.id); E.ajout = null; A.encore(d); }, trouveFiche(d) { retenir(d.id); aller("vin-" + d.id); },
   trouveAn(d) { const w = C.vin(d.id), a = E.ajout, y = a.w.y && a.w.y !== w.y ? a.w.y : 0; E.ajout = { ...a, trouve: null, autre: 1, w: { ...neuf(), n: w.n, c: w.c, r: w.r, cl: w.cl, acc: w.acc, tk: { app: w.tk?.app || "" }, vg: { ...w.vg }, y } }; dernier = ""; dessiner(); },
@@ -558,7 +613,7 @@ document.addEventListener("input", e => { const t = e.target; if (t.id === "iq")
 document.addEventListener("change", async e => {
   const t = e.target; if (t.dataset.nc) { const r = C.casier(t.dataset.nc), n = t.value.trim(); if (r && n && n !== r.n) C.poser([["cas", { ...r, n }]]); else if (r) t.value = r.n; } if (t.dataset.th) { const [id, y] = t.dataset.th.split(":"), r = C.casier(id), th = Array.from({ length: r.rows }, (_, i) => r.th[i] || ""); th[y] = t.value; C.poser([["cas", { ...r, th }]]); dessiner(); return; } if (t.id === "tri") { E.tri = t.value; X.liste(); } if (t.type !== "file") return; const f = t.files[0], id = t.id; t.value = ""; if (!f) return;
   if (t.dataset.dos !== undefined) { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoDos(p, t.dataset.dos); }
-  if (id === "lfic") { const g = prendre; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } fermerLecteur(); return g?.(p); }
+  if (id === "lfic" || id === "lphone") { const g = prendre; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } fermerLecteur(); return g?.(p); }
   if (id === "invp") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return invPhoto(p); }
   if (id.startsWith("imp")) return importer(f); let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } if (id === "lab") cadrer(p, t.dataset.id); else photographier(p);
 });

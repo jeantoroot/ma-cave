@@ -64,10 +64,10 @@ export function lireBarres({ data, width: w, height: h }) {
   return essai(w, h, (x, y) => y * w + x) || essai(h, w, (x, y) => x * w + y);
 }
 function pixels(source, max) {
-  const L = source.videoWidth || source.naturalWidth || source.width, H = source.videoHeight || source.naturalHeight || source.height; if (!L || !H) return null;
-  const k = Math.min(1, max / Math.max(L, H)), c = document.createElement("canvas"); c.width = L * k; c.height = H * k; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(source, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height);
+  const video = !!source.videoWidth, l = source.videoWidth || source.naturalWidth || source.width, h = source.videoHeight || source.naturalHeight || source.height; if (!l || !h) return null;
+  // Sur la vidéo, seul le milieu est lu, à pleine finesse : un code-barres y garde assez de points par barre.
+  const L = video ? Math.min(l, h) * .96 : l, H = video ? Math.min(l, h) * .7 : h, k = Math.min(1, max / Math.max(L, H)), c = document.createElement("canvas"); c.width = L * k; c.height = H * k; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(source, (l - L) / 2, (h - H) / 2, L, H, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height);
 }
-
 let detecteur; // null : le navigateur ne sait pas lire les codes-barres
 async function natif() { try { const F = ["ean_13", "ean_8", "upc_a"], S = await BarcodeDetector.getSupportedFormats?.(); return !S || S.includes("ean_13") ? new BarcodeDetector({ formats: S ? F.filter(f => S.includes(f)) : F }) : null; } catch { return null; } }
 /** L'appli peut-elle ouvrir l'appareil photo ? */
@@ -75,6 +75,7 @@ export const saitFilmer = () => !!globalThis.navigator?.mediaDevices?.getUserMed
 /** Codes visibles sur une image ou une vidéo, lus sur l'appareil. */
 export async function codes(source) {
   if (detecteur === undefined) detecteur = await natif();
-  if (detecteur) try { const L = (await detecteur.detect(source)).map(c => code13(c.rawValue)).filter(Boolean); if (L.length || source.videoWidth) return L; } catch { }
-  try { const D = pixels(source, source.videoWidth ? 1000 : 1600), c = D && lireBarres(D); return c ? [c] : []; } catch { return []; }
+  if (detecteur) try { const L = (await detecteur.detect(source)).map(c => code13(c.rawValue)).filter(Boolean); if (L.length) return L; } catch { }
+  // Sur certains téléphones, le lecteur du navigateur existe mais ne trouve jamais rien : celui de l'appli prend toujours le relais.
+  try { const D = pixels(source, source.videoWidth ? 1100 : 1600), c = D && lireBarres(D); return c ? [c] : []; } catch { return []; }
 }
