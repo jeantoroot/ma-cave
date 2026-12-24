@@ -43,7 +43,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "", sansCam: 0, codeLit: "", dosLit: "", mots: "" };
+const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -108,7 +108,7 @@ function dessiner() {
   $("#app").dataset.v = v; document.title = (TITRES[v] || $("#app h1")?.textContent || "Ma cave") + (v === "cave" ? "" : " · Ma cave");
   if (meme) document.querySelectorAll("#app details").forEach(d => { if (ouverts.includes(nomVolet(d))) d.open = true; if (fermes.includes(nomVolet(d))) d.open = false; });
   if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
-  if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; peindre(f); } }
+  if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; f.querySelectorAll("input[type=checkbox]").forEach(x => x.checked = x.name in brouillon.v); peindre(f); } }
   const onglet = { vin: "vins", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
@@ -354,7 +354,7 @@ async function viderSuite() {
       const x = R.suite[0], id = x.id, w = C.vin(id), ici = () => route().join("-") === "vin-" + id && !saisie(); if (!w || w.fo && !x.n && !x.r) { retirer(id); continue; }
       x.n++; garderReglages({ suite: R.suite }); E.auto = id; if (ici()) dessiner(); let e = null, r = null; try { r = await completer(id); } catch (y) { e = y; } E.auto = "";
       // Cinq essais au plus par vin. Une coupure de réseau ne compte pas.
-      if (!e && !r?.panne) dit(`Fiche complétée : ${w.n}.`); else if (x.n === 1) dit("L'IA n'est pas disponible. La fiche se complétera plus tard, toute seule.");
+      if (!ici()) { } else if (!e && !r?.panne) dit("Fiche complétée."); else if (x.n === 1) dit("L'IA n'est pas disponible. La fiche se complétera plus tard, toute seule.");
       if (!e && !r?.panne || x.n >= 5 && e?.message !== "reseau") retirer(id); else if (e?.message === "reseau") { x.n--; garderReglages({ suite: R.suite }); }
       if (ici()) dessiner(); if (e || r?.panne) { console.warn("fiche", e?.message || r.panne); plusTard({ minute: 2, reseau: 1, cle: 60, jour: 180 }[e?.message] || 30); break; }
       if (R.suite.length) await attendre(7000);
@@ -447,7 +447,7 @@ const A = {
   autresVite() { E.vite += 3; dessiner(); },
   voisin(d) {
     const [v, id] = route(), n = +d.v; if (v !== "vin") return; const S = X.suite(id), suivant = S[S.indexOf(id) + n]; if (!suivant) return;
-    E.neufs = E.apport = null; E.suppr = E.champ = E.mots = ""; brouillon = null;
+    E.neufs = E.apport = null; E.suppr = E.champ = E.mots = E.note = ""; brouillon = null;
     const changer = () => { history.replaceState(null, "", "#vin-" + suivant); remplace = true; dessiner(); remplace = false; };
     document.startViewTransition ? document.startViewTransition({ update: changer, types: [n > 0 ? "suivant" : "precedent"] }) : changer();
   },
@@ -456,6 +456,7 @@ const A = {
   prendreCode() { const x = R.codes?.[E.code]; if (x?.e !== "trouve") return; fermerLecteur(); E.ajout = { w: { ...neuf(), n: x.n, c: x.c }, code: E.code, msg: `Nom trouvé avec le code-barres, d'après ${x.s}. Vérifie-le, puis ajoute l'année.`, lien: x.u }; dernier = ""; aller("ajout"); },
   oterDos(d) { if (!d.id) { garderForm(); E.ajout.w = { ...E.ajout.w, to: "" }; return dessiner(); } const u = C.poser([["vins", { ...C.vin(d.id), to: "" }]]); dessiner(); dit("Photo retirée. Ce qui a été lu reste.", u); },
   mots(d) { E.mots = E.mots === d.id ? "" : d.id; brouillon = null; dessiner(); },
+  noter(d) { E.note = E.note === d.id ? "" : d.id; brouillon = null; dessiner(); $("#noteperso")?.focus(); },
   mot(d) { const w = C.vin(d.id); if (!w) return; const L = w.ta || []; C.poser([["vins", { ...w, ta: L.includes(d.v) ? L.filter(m => m !== d.v) : [...L, d.v] }]]); dessiner(); },
   champ(d) { E.champ = E.champ === d.k ? "" : d.k; brouillon = null; dessiner(); $("#chv")?.focus(); },
   voirCode(d) { $("#ceimg").innerHTML = codeBarres(d.c); $("#cenom").textContent = d.n; $("#ean").showModal(); }, fermerCode() { $("#ean").close(); }, oterCode(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, ean: w.ean.filter(c => c !== d.c) }]]); dessiner(); dit("Code-barres retiré.", u); },
@@ -594,6 +595,7 @@ const F = {
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
   cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); garderReglages({ suiteApres: 0 }); viderSuite(); },
   lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
+  maNote(f) { const w = C.vin(f.dataset.id); if (!w) return; const no = f.elements.no.value.trim(), u = C.poser([["vins", { ...w, no }]]); E.note = ""; document.activeElement?.blur(); dessiner(); dit(no ? "Note enregistrée." : "Note effacée.", u); },
   mot(f) { const w = C.vin(f.dataset.id), v = $("#motv").value.trim(); if (!w || !v) return; const m = motsConnus(C.vins()).find(x => norm(x) === norm(v)) || v; if (!(w.ta || []).includes(m)) C.poser([["vins", { ...w, ta: [...(w.ta || []), m] }]]); dessiner(); $("#motv")?.focus(); },
   champ(f) {
     const w = C.vin(f.dataset.id), k = f.dataset.k, v = $("#chv").value.trim(); if (!w) return; E.champ = "";
@@ -653,6 +655,7 @@ function rendu(titre, lignes, o = {}) {
 // ---------- Événements
 document.addEventListener("click", e => { if (e.target.id === "zoom") return A.fermerZoom(); if (e.target.id === "lecteur") return A.fermerLecteur(); if (e.target.id === "ean") return A.fermerCode(); const b = e.target.closest("[data-a]"); if (b && !b.disabled && Object.hasOwn(A, b.dataset.a)) A[b.dataset.a](b.dataset, b); });
 document.addEventListener("keydown", e => { const b = e.target.closest?.("g[data-a]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); A[b.dataset.a]?.(b.dataset, b); } });
+$("#toast").addEventListener("click", e => { if (!e.target.closest("button")) $("#toast").hidden = true; }); // un toucher l'écarte s'il cache quelque chose
 document.addEventListener("submit", e => { e.preventDefault(); const f = e.target; brouillon = null; F[f.dataset.f](f); });
 document.addEventListener("input", e => { const t = e.target; if (t.id === "iq") { E.iq = t.value; $("#ihits").innerHTML = X.invCherche(); } else if (t.id === "hq") { E.hq = t.value; $("#hhits").innerHTML = X.chercherVite(); } else if (t.id === "q") { E.q = t.value; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
 // Android peut redessiner l'appli pendant qu'on choisit un fichier : le champ touché n'est alors plus dans la page, et son choix
@@ -704,7 +707,7 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.champ = E.mots = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.champ = E.mots = E.note = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 setInterval(() => { if (!document.hidden) viderSuite(); }, 6e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) viderSuite(); });
 addEventListener("online", () => { lireEnAttente(); viderSuite(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });

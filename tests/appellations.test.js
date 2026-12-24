@@ -12,7 +12,7 @@ test("un cépage écrit dans le nom n'est pas une estimation", () => {
 test("on ne devine pas : région large, nom de domaine, valeur déjà notée", () => {
   assert.equal(V("Château Inconnu", "R", "Bordeaux").tk.app, undefined); assert.equal(appellation("Domaine de Fleurie rouge"), null); assert.equal(appellation("Château Margaux"), null);
   const w = V("Chinon", "R", "Ailleurs", { tk: { app: "Chinon", cep: "Cot" } }); assert.deepEqual([w.r, w.tk.cep, w.te], ["Ailleurs", "Cot", undefined]); assert.equal(V("Chinon", "R", "", { dos: { cep: "Cabernet" } }).tk.cep, undefined);
-  assert.deepEqual(manquantes(V("Chinon")), ["vigneron"]); assert.deepEqual(manquantes({ todo: 1 }), []);
+  assert.deepEqual(manquantes(V("Chinon")), ["millésime", "vigneron"]); assert.deepEqual(manquantes({ ...V("Chinon"), tz: 1 }), ["vigneron"]); assert.deepEqual(manquantes({ todo: 1 }), []);
 });
 test("un complément importé remplit les vides et les cépages estimés, pas le reste", () => {
   const f = v => ({ app: "ma-cave", v: 1, vins: { a: { id: "a", u: 5, n: "Clos", ...v } } }), e = lire(f({ te: 1, tk: { app: "Mien", cep: "Merlot" } }));
