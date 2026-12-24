@@ -10,6 +10,7 @@ import { suggerer } from "./rangement.js";
 import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
 import { lireRelais, nouveauJeton, script, appeler, pages, PANNES } from "./relais.js";
+import { depuis, coder, dessinerCarte } from "./carte.js";
 import { exemple } from "./exemple.js";
 import { detourer, contourValable } from "./photo.js";
 
@@ -40,7 +41,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "" };
+const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 } };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -93,7 +94,7 @@ let dernier = "", brouillon = null;
 const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Journal", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
 // Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
 const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
-const nomVolet = d => d.firstElementChild.firstChild.textContent.replace(/\d+/g, "").trim();
+const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3).data.replace(/\d+/g, "").trim();
 let remplace = false; const hauteurs = new Map(), pile = []; // position de chaque écran visité, rendue au retour en arrière
 function dessiner() {
   const [v, a] = route(), y = scrollY, h = v + a, meme = h === dernier, cx = $(".chips")?.scrollLeft || 0, actif = repere(document.activeElement);
@@ -101,9 +102,9 @@ function dessiner() {
   try { $("#app").innerHTML = V[v](a); } catch (e) { console.error(e); $("#app").innerHTML = X.panne(); }
   $("#app").dataset.v = v; document.title = (TITRES[v] || $("#app h1")?.textContent || "Ma cave") + (v === "cave" ? "" : " · Ma cave");
   if (meme) document.querySelectorAll("#app details").forEach(d => { if (ouverts.includes(nomVolet(d))) d.open = true; });
-  if (v === "vins") X.liste(); if (v === "cave") X.trouves();
+  if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; peindre(f); } }
-  const onglet = { vin: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "journal", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
+  const onglet = { vin: "vins", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "journal", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["journal", "Journal", "book"], ["reglages", "Mon compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
@@ -378,6 +379,13 @@ const A = {
   },
   prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: w.px.s ? "Prix vu sur " + w.px.s.slice(0, 60) : "Prix en ligne, repéré par l'IA", u: w.px.u }] }]]); dessiner(); dit("Prix ajouté à l'historique.", u); }, prixNon(d) { C.poser([["vins", { ...C.vin(d.id), px: null }]]); dessiner(); },
   oterPrix(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, h: w.h.filter((_, i) => i !== +d.v) }]]); dessiner(); dit("Relevé retiré.", u); },
+  carteNote(d) { E.part.e = E.part.e ? 0 : +d.v; dessiner(); },
+  async envoyerCarte(d) {
+    const w = C.vin(d.id), o = { text: `Je te recommande ce vin : ${w.n}${w.y ? " " + w.y : ""}\n${lienCarte(w)}` }, f = E.part.img && new File([E.part.img], "vin.jpg", { type: "image/jpeg" });
+    if (!navigator.share) return A.lienCarte(d); if (f && navigator.canShare?.({ files: [f] })) o.files = [f];
+    try { await navigator.share(o); } catch (e) { if (e.name !== "AbortError") dit("L'envoi n'a pas marché. Essaie « Copier le lien »."); }
+  },
+  async lienCarte(d) { try { await navigator.clipboard.writeText(lienCarte(C.vin(d.id))); dit("Lien copié."); } catch { dit("La copie n'a pas marché. Réessaie."); } },
   async caviste(d) {
     const w = C.vin(d.id), T = w.tk || {}, texte = `Bonjour, je cherche ce vin : ${w.n}${w.y ? ", millésime " + w.y : ""}${T.app || w.r ? " (" + (T.app || w.r) + ")" : ""}${w.vg?.nom ? ", domaine : " + w.vg.nom : ""}. Pouvez-vous me l'obtenir, et à quel prix ? Un autre millésime peut convenir.`;
     try {
@@ -493,6 +501,13 @@ document.addEventListener("pointerup", e => { gc = null; if (!gr) return; const 
 document.addEventListener("pointercancel", () => { gc = null; if (gr) { gr = null; dessiner(); } });
 addEventListener("resize", ajuster);
 const lienInvitation = () => location.origin + location.pathname + "#invitation-" + btoa(JSON.stringify({ c: drive.idClient(), k: R.cle, f: R.fid })).replace(/\+/g, ".").replace(/\//g, "_").replace(/=+$/, "");
+const carteDe = w => depuis(w, w.acc?.length ? w.acc : PLATS[w.c] || [], E.part.m, E.part.e), lienCarte = w => location.origin + location.pathname + "#carte-" + coder(carteDe(w));
+/** L'aperçu est l'image même qui partira. Une image trouvée sur le web n'est jamais repartagée. */
+async function peindreCarte() {
+  const w = C.vin(route()[1]), P = E.part; if (!w) return; const n = P.tour = (P.tour || 0) + 1; P.img = null;
+  try { const b = await dessinerCarte(carteDe(w), w.ph && !w.pw ? { ph: w.ph, pf: w.pf } : {}); if (E.part !== P || P.tour !== n) return; P.img = b; const i = $("#carte"); if (i) { URL.revokeObjectURL(P.url); i.src = P.url = URL.createObjectURL(b); } } catch (e) { console.error(e); }
+}
+let motEcrit; document.addEventListener("input", e => { if (e.target.id !== "pmot") return; E.part.m = e.target.value; clearTimeout(motEcrit); motEcrit = setTimeout(peindreCarte, 250); });
 /** Lit un lien d'invitation, ouvert ou collé. Dit s'il est valable. */
 function accepter(lien) {
   const m = lien.match(/#invitation-([\w.-]+)/); if (!m) return false;
@@ -500,13 +515,13 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; E.bouge = v === "casiers"; E.suppr = ""; E.champ = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.champ = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 addEventListener("online", () => { lireEnAttente(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });
 
 // ---------- Démarrage
 try { const l = await lireLocal(); if (l) fusionner(etat, l); } catch { dit("Le stockage de ce navigateur est bloqué : rien ne sera gardé."); }
-habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); drive.preparer().catch(() => { }); lireEnAttente(); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
+habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); lireEnAttente(); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
 // Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
   let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;
