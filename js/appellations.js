@@ -42,4 +42,5 @@ export function deduire(w) {
   return n;
 }
 /** Infos de base encore absentes d'une fiche. */
-export const manquantes = w => w.todo ? [] : [["app", "appellation", w.tk?.app], ["cep", "cépages", w.tk?.cep || w.dos?.cep], ["r", "région", w.r], ["vn", "vigneron", w.vg?.nom]].filter(x => !x[2]).map(x => x[1]);
+/** Un vin sans millésime n'a rien à compléter de ce côté, une fois que c'est dit. */
+export const manquantes = w => w.todo ? [] : [["y", "millésime", w.y || w.tz], ["app", "appellation", w.tk?.app], ["cep", "cépages", w.tk?.cep || w.dos?.cep], ["r", "région", w.r], ["vn", "vigneron", w.vg?.nom]].filter(x => !x[2]).map(x => x[1]);

@@ -30,11 +30,12 @@ function traiter(d) {
     if (!r.erreur) P.setProperty("TAVILY", cle);
     return r.erreur ? r : { ok: 1 };
   }
-  const cle = P.getProperty("TAVILY"), nom = String(d.n || "").replace(/["\\s]+/g, " ").trim().slice(0, 160), an = Number(d.y) > 1800 ? " " + Number(d.y) : "";
+  const cle = P.getProperty("TAVILY"), nom = String(d.a === "code" ? String(d.n || "").replace(/\\D/g, "") : d.n || "").replace(/["\\s]+/g, " ").trim().slice(0, 160), an = Number(d.y) > 1800 ? " " + Number(d.y) : "";
   if (!cle) return { erreur: "cle" };
   if (!nom) return { erreur: "panne" };
   if (!compter(P)) return { erreur: "jour" };
   const prix = nom + an + " prix bouteille euros";
+  if (d.a === "code") return chercher(['"' + nom + '" vin'], cle);
   const Q = d.a === "prix" ? [prix] : [nom + an + " apogée garde à boire", prix];
   if (d.a === "fiche") Q.push(nom + " vigneron domaine site officiel cépages");
   return chercher(Q, cle);
