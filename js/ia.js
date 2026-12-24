@@ -1,0 +1,60 @@
+// Lecture d'étiquette et recherche d'apogée avec l'API Gemini (offre gratuite).
+const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
+// Essayés dans l'ordre : si Google retire un modèle ou qu'un quota est atteint, on passe au suivant.
+export const LECTURE = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+export const RECHERCHE = ["gemini-2.5-flash-lite"];
+
+async function demander(modeles, cle, corps) {
+  let err = new Error("ia");
+  for (const m of modeles) {
+    let r;
+    try { r = await fetch(URL_ + m + ":generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: JSON.stringify(corps) }); } catch { throw new Error("reseau"); }
+    if (r.ok) {
+      const d = (await r.json()).candidates?.[0], t = (d?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
+      const j = t.match(/\{[\s\S]*\}/);
+      try { return { d: JSON.parse(j[0]), g: d.groundingMetadata }; } catch { err = new Error("ia"); continue; }
+    }
+    if (r.status === 429) { err = new Error("quota"); continue; }
+    if (r.status === 404 || r.status >= 500) continue;
+    const t = await r.text(); throw new Error(/API.?key/i.test(t) || r.status === 403 || r.status === 401 ? "cle" : "ia");
+  }
+  throw err;
+}
+const s = String, n = x => Number(x) > 0 ? Math.round(Number(x)) : 0, COUL = { rouge: "R", blanc: "B", rose: "P", bulles: "S", doux: "D", orange: "O" };
+
+export async function lireEtiquette(photo, cle) {
+  const T = "STRING", I = "INTEGER";
+  const { d } = await demander(LECTURE, cle, {
+    contents: [{ parts: [{ inline_data: { mime_type: "image/jpeg", data: photo.split(",")[1] } }, {
+      text: `Lis l'étiquette de cette bouteille de vin. N'invente rien : laisse vide ce que tu ne lis pas et ne peux pas déduire avec certitude.
+nom : producteur ou château, puis cuvée ou appellation. millesime : 0 si absent. region : région viticole courte (Alsace, Loire, Bordeaux...), ou pays si ce n'est pas la France. couleur : inconnue si tu n'es pas sûr. accords : trois idées de plats, courtes, en français.
+cadre : position de l'étiquette principale dans la photo, [haut, gauche, bas, droite] de 0 à 1000.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["nom", "millesime", "couleur", "region", "accords", "cadre"], properties: { nom: { type: T }, millesime: { type: I }, couleur: { type: T, enum: [...Object.keys(COUL), "inconnue"] }, region: { type: T }, volume_cl: { type: "NUMBER" }, accords: { type: "ARRAY", items: { type: T } }, cadre: { type: "ARRAY", items: { type: I } } } } }
+  });
+  const c = Array.isArray(d.cadre) && d.cadre.length === 4 ? d.cadre.map(Number) : null;
+  return { n: s(d.nom || "").trim().slice(0, 160), y: n(d.millesime) > 1850 ? n(d.millesime) : 0, c: COUL[d.couleur] || "", r: s(d.region || "").slice(0, 80), cl: Number(d.volume_cl) > 0 ? Number(d.volume_cl) : 75,
+    acc: (d.accords || []).slice(0, 3).map(a => s(a).slice(0, 80)), cadre: c && c.every(x => x >= 0 && x <= 1000) && c[2] - c[0] > 40 && c[3] - c[1] > 40 ? c : null };
+}
+
+export async function chercher(w, cle) {
+  const { d, g } = await demander(RECHERCHE, cle, {
+    contents: [{ parts: [{ text: `Cherche sur le web des informations sur ce vin précis : « ${w.n} », ${w.y ? "millésime " + w.y : "sans millésime"}${w.r ? ", " + w.r : ""}.
+1. Sa période de dégustation (apogée) publiée par le producteur, un guide, un critique ou un marchand, pour cette cuvée et si possible ce millésime.
+2. Son prix public actuel en euros pour une bouteille de ${w.cl} cl.
+3. Sa fiche technique : appellation, cépages, degré d'alcool, température de service, carafage.
+4. Le producteur : nom, commune, deux ou trois phrases de présentation, adresse de son site officiel (jamais un marchand).
+5. Deux ou trois choses intéressantes à savoir sur la cuvée, le millésime ou l'appellation, une phrase chacune.
+Laisse vide tout ce que tu ne trouves pas : n'invente ni cépage, ni degré, ni anecdote.
+N'applique pas de règle générale par région. Si aucune page ne donne la période pour cette cuvée, mets "trouve": false et propose une estimation prudente qui tient compte du niveau de la cuvée, ou 0 si tu ne sais pas.
+Réponds seulement avec ce JSON : {"trouve": true ou false, "de": année, "a": année, "prix": nombre ou 0, "explication": "une phrase en français sur l'apogée", "appellation": "", "cepages": "", "degre": "", "service": "", "carafage": "", "vigneron": "", "commune": "", "presentation": "", "site": "https://...", "savoir": ["", ""]}` }] }],
+    tools: [{ google_search: {} }], generationConfig: { temperature: 0 }
+  });
+  const src = (g?.groundingChunks || []).map(c => c.web).filter(x => /^https:\/\//.test(x?.uri || "")).slice(0, 4).map(x => ({ t: s(x.title || "source").slice(0, 120), u: x.uri }));
+  // Le site n'est retenu que si Google l'a réellement consulté pour répondre.
+  const hote = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } }, consultes = (g?.groundingChunks || []).map(c => String(c.web?.title || "").toLowerCase().replace(/^www\./, ""));
+  const site = /^https?:\/\//.test(d.site || "") ? s(d.site).replace(/^http:/, "https:") : "", v = x => s(x ?? "").trim();
+  const fiche = { tk: { app: v(d.appellation), cep: v(d.cepages), deg: v(d.degre), srv: v(d.service), car: v(d.carafage) }, vg: { nom: v(d.vigneron), com: v(d.commune), txt: v(d.presentation), url: hote(site) && consultes.includes(hote(site)) ? site : "" }, sav: (Array.isArray(d.savoir) ? d.savoir : []).map(v).filter(Boolean) };
+  let f = n(d.de), t = n(d.a); if (f > t) [f, t] = [t, f];
+  const ok = f > 1900 && t < 2150 && t >= (w.y || 0);
+  return { fiche, f: ok ? f : 0, t: ok ? t : 0, web: d.trouve === true && src.length > 0, src, prix: src.length && Number(d.prix) > 0 && Number(d.prix) < 1e5 ? Number(d.prix) : 0, x: s(d.explication || "").slice(0, 400) };
+}

@@ -1,0 +1,49 @@
+// Tout ce qui est dessiné : icônes, bouteilles, casiers.
+import { norm } from "./donnees.js";
+export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";");
+export const COUL = { R: ["Rouge", "#a3174a"], B: ["Blanc", "#ecd766"], P: ["Rosé", "#f39ab0"], S: ["Bulles", "#d9b64a"], D: ["Doux ou muté", "#c9761f"], O: ["Orange", "#e59236"], "": ["Couleur à préciser", "#a89aa0"] };
+export const ic = (d, x = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
+export const I = {
+  home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', wine: '<path d="M10 2h4v6c0 2 3 3 3 6v8H7v-8c0-3 3-4 3-6zM7 15h10"/>', cam: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/>',
+  rack: '<path d="M3 3v18M21 3v18M3 11c3 3 6 3 9 0 3 3 6 3 9 0M3 19c3 3 6 3 9 0 3 3 6 3 9 0"/>', book: '<path d="M5 3h14v18H5zM9 8h6M9 12h6"/>',
+  gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>'
+};
+export const ETOILE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.2 6.7.8-5 4.6 1.4 6.7-6-3.4-6 3.4 1.4-6.7-5-4.6 6.7-.8z"/></svg>';
+
+export function bouteille(w, mini, vb = "10 0 80 246") {
+  const r = norm(w.r), alsace = r.includes("alsace") && w.c !== "S" && w.c !== "R", bulles = w.c === "S", large = /beaujolais|bourgogne|rhone|jura/.test(r) || bulles;
+  const d = alsace ? "M42 6h16v52c0 34 20 44 20 84v92q0 8-8 8H30q-8 0-8-8v-92c0-40 20-50 20-84z" : large ? "M41 6h18v58c0 24 23 32 23 66v104q0 8-8 8H26q-8 0-8-8V130c0-34 23-42 23-66z" : "M41 6h18v62c0 14 21 14 21 34v132q0 8-8 8H28q-8 0-8-8V102c0-20 21-20 21-34z";
+  const verre = { B: "#b9bd62", P: "#ee93aa", O: "#d98636", D: "#4d2412" }[w.c] || "#26382b", cap = COUL[w.c][1], id = "b" + w.id + (mini ? "m" : ""), h = bulles ? 66 : 44;
+  const lignes = [""];
+  if (!w.ph && !mini) for (const x of w.n.replace(/ [–-] /g, " ").replace(/(\S{6,}-)(?=\S{5})/g, "$1 ").split(" ")) { const l = lignes.length - 1; if ((lignes[l] + " " + x).trim().length > 12 && lignes[l]) lignes.push(x); else lignes[l] = (lignes[l] + " " + x).trim(); }
+  const t = lignes.slice(0, 4);
+  const etiquette = w.ph ? `<image href="${w.ph}" x="10" y="134" width="80" height="78" preserveAspectRatio="xMidYMid slice"/><path fill="url(#cyl)" d="M10 134h80v78H10z"/>`
+    : mini ? "" : t.map((l, i) => `<text x="50" y="${155 - (t.length - 3) * 4 + i * 10}" text-anchor="middle" font-family="Gabarito,sans-serif" font-weight="600" font-size="${l.length > 11 ? 7.4 : 8.6}" fill="#430a25">${esc(l)}</text>`).join("") + `<text x="50" y="202" text-anchor="middle" font-family="Gabarito,sans-serif" font-weight="600" font-size="13" fill="#a3174a">${w.y || ""}</text>`;
+  return `<svg viewBox="${vb}" aria-hidden="true"><defs><clipPath id="${id}"><path d="${d}"/></clipPath></defs><g clip-path="url(#${id})"><path fill="${verre}" d="M0 0h100v246H0z"/><path fill="#000" opacity=".22" d="M62 0h40v246H62z"/><path fill="#fff" opacity=".3" d="M27 104h5v130h-5zM44 34h3v34h-3z"/><path fill="${cap}" d="M30 0h40v${h}H30z"/><path fill="#000" opacity=".2" d="M54 0h20v${h}H54z"/><path fill="#fff8fa" d="M10 134h80v78H10z"/><path fill="${cap}" d="M10 134h80v5H10zM10 207h80v5H10z"/><path fill="#5a1033" opacity=".1" d="M66 134h30v78H66z"/>${etiquette}</g></svg>`;
+}
+
+/** Casier vu de face, bouteilles couchées. u : taille d'une place. o : { plan, vin, allume, ring, porte } */
+export function casier(r, u, o, grand) {
+  const wd = r.cols * u, h = r.rows * u, metal = r.mat === "metal", bois = r.mat === "bois", c = metal ? "#c9ccd6" : bois ? "#b27845" : "#f3c3d3";
+  const s = [`<rect x="${-u * .1}" y="${-u * .08}" width="${wd + u * .2}" height="${h + u * .2}" rx="${u * .14}" fill="#2b0517"/>`];
+  for (let y = 0; y < r.rows; y++) for (let x = 0; x < r.cols; x++) {
+    const k = `${r.id}:${x}:${y}`, b = o.plan[k], w = b && o.vin(b.w), cx = (x + .5) * u, cy = (y + .5) * u; let g;
+    if (w) {
+      const verre = { B: "#8f9550", P: "#c96a84", O: "#a8622a" }[w.c] || "#33493a";
+      g = `<g${o.allume(w) ? "" : ' class="dim"'}><circle cx="${cx}" cy="${cy}" r="${u * .41}" fill="${verre}"/><path d="M${cx - u * .3} ${cy - u * .12}A${u * .33} ${u * .33} 0 0 1 ${cx} ${cy - u * .33}" stroke="#fff" stroke-opacity=".5" stroke-width="${u * .05}" fill="none" stroke-linecap="round"/><circle cx="${cx + u * .02}" cy="${cy + u * .04}" r="${u * .26}" fill="#000" opacity=".35"/><circle cx="${cx}" cy="${cy}" r="${u * .24}" fill="${COUL[w.c][1]}"/><circle cx="${cx - u * .03}" cy="${cy - u * .03}" r="${u * .18}" fill="#fff" opacity=".16"/>${grand && w.y ? `<text x="${cx}" y="${cy + 4.8}" text-anchor="middle" font-family="Figtree,sans-serif" font-size="${Math.min(13.5, u * .27)}" font-weight="700" fill="${"BSPO".includes(w.c || "-") ? "#2a0a18" : "#fff"}">${String(w.y).slice(2)}</text>` : ""}</g>`;
+    } else g = `<circle cx="${cx}" cy="${cy}" r="${u * .36}" fill="#fff" opacity="${o.porte && grand ? .28 : .07}"/>` + (o.porte && grand ? `<path d="M${cx - u * .12} ${cy}h${u * .24}M${cx} ${cy - u * .12}v${u * .24}" stroke="#dcea5a" stroke-width="3" stroke-linecap="round"/>` : "");
+    if (o.ring === k) g += `<circle class="ring" cx="${cx}" cy="${cy}" r="${u * .45}" fill="none" stroke="#dcea5a" stroke-width="${u * .08}"/>`;
+    s.push(grand ? `<g data-a="place" data-k="${k}" role="button" tabindex="0" aria-label="${w ? esc(w.n + " " + (w.y || "")) : "Place libre"}, rangée ${y + 1}, place ${x + 1}"><rect x="${x * u}" y="${y * u}" width="${u}" height="${u}" fill="transparent"/>${g}</g>` : g);
+  }
+  for (let y = 1; y <= r.rows; y++) {
+    let p = `M0 ${y * u - u * .24}`; for (let x = 0; x < r.cols; x++) p += `Q${(x + .5) * u} ${y * u + u * .2} ${(x + 1) * u} ${y * u - u * .24}`;
+    s.push(bois ? `<path pointer-events="none" d="M0 ${y * u}H${wd}" stroke="${c}" stroke-width="${u * .12}"/>` : `<path pointer-events="none" d="${p}" fill="none" stroke="${c}" stroke-width="${u * (metal ? .055 : .12)}"/>`);
+  }
+  for (const x of bois ? [0, r.cols / 2, r.cols] : metal ? [0, r.cols] : [...Array(r.cols + 1).keys()]) s.push(`<path pointer-events="none" d="M${x * u} ${-u * .08}V${h + u * .14}" stroke="${c}" stroke-width="${u * (metal ? .1 : .09)}" stroke-linecap="round"/>`);
+  return s.join("");
+}
+
+export function piece(casiers, o, bouge) {
+  const U = 20, wd = Math.max(18, ...casiers.map(r => r.x + r.cols)), h = Math.max(3, ...casiers.map(r => r.y + r.rows)) + (bouge ? 2 : 0);
+  return `<svg class="room ${bouge ? "mv" : ""}" id="room" viewBox="-14 -14 ${wd * U + 28} ${h * U + 42}"><path fill="#38061d" d="M-40 ${h * U + 3}h${wd * U + 80}v60H-40z"/>${casiers.map(r => `<g data-a="${bouge ? "" : "casier"}" data-id="${r.id}" role="button" tabindex="0" aria-label="${esc(r.n)}" transform="translate(${r.x * U} ${r.y * U})">${casier(r, U, o)}<rect width="${r.cols * U}" height="${r.rows * U}" fill="transparent"${bouge ? ' stroke="#dcea5a" stroke-width="2" stroke-dasharray="6 5"' : ""}/></g>`).join("")}</svg>`;
+}

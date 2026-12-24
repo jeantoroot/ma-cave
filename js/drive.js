@@ -1,0 +1,100 @@
+// Synchronisation avec un seul fichier dans Google Drive.
+// Portée « drive.file » : l'appli ne voit que le fichier qu'elle a créé ou que l'on a choisi.
+import { fusionner, lire, ecrire } from "./donnees.js";
+import { reglages as R, garderReglages } from "./stockage.js";
+
+const API = "https://www.googleapis.com/drive/v3/files", ENVOI = "https://www.googleapis.com/upload/drive/v3/files";
+const PORTEE = "https://www.googleapis.com/auth/drive.file", NOM = "Ma cave à vin.json", CH = "id,headRevisionId,trashed,capabilities(canEdit)";
+let jeton = null, client = null, clientPour = "";
+
+const script = src => new Promise((ok, ko) => {
+  if (document.querySelector(`script[src="${src}"]`)?.dataset.ok) return ok();
+  const s = document.createElement("script"); s.src = src; s.onload = () => { s.dataset.ok = 1; ok(); }; s.onerror = () => { s.remove(); ko(new Error("reseau")); }; document.head.append(s);
+});
+export const preparer = () => R.cid ? script("https://accounts.google.com/gsi/client") : Promise.resolve();
+export const connecte = () => !!jeton && jeton.fin > Date.now() + 60e3;
+
+/** À appeler depuis un geste : Google ouvre une petite fenêtre. */
+export async function connexion() {
+  if (connecte()) return;
+  await preparer();
+  await new Promise((ok, ko) => {
+    if (!client || clientPour !== R.cid) {
+      client = google.accounts.oauth2.initTokenClient({ client_id: R.cid, scope: PORTEE, callback: () => { } }); clientPour = R.cid;
+    }
+    client.callback = r => {
+      if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, PORTEE)) return ko(new Error("refus"));
+      jeton = { v: r.access_token, fin: Date.now() + r.expires_in * 1000 }; ok();
+    };
+    client.error_callback = e => ko(new Error(e.type === "popup_failed_to_open" ? "fenetre" : "refus"));
+    client.requestAccessToken({ prompt: "", ...(R.mail ? { login_hint: R.mail } : {}) });
+  });
+  if (!R.mail) try {
+    const u = await (await appel("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)")).json();
+    garderReglages({ mail: u.user.emailAddress });
+  } catch { }
+}
+
+async function appel(url, o = {}) {
+  let r;
+  try { r = await fetch(url, { ...o, cache: "no-store", headers: { ...o.headers, Authorization: "Bearer " + jeton.v } }); } catch { throw new Error("reseau"); }
+  if (r.status === 401) { jeton = null; throw new Error("session"); }
+  if (r.status === 404) throw new Error("introuvable");
+  if (r.status === 403) throw new Error("interdit");
+  if (!r.ok) throw new Error("google " + r.status);
+  return r;
+}
+
+async function envoyer(id, texte) {
+  const corps = new Blob([texte], { type: "application/json" });
+  if (corps.size < 4.5e6) return (await appel(`${ENVOI}/${id}?uploadType=media&fields=${CH}`, { method: "PATCH", body: corps, headers: { "Content-Type": "application/json" } })).json();
+  const s = await appel(`${ENVOI}/${id}?uploadType=resumable&fields=${CH}`, { method: "PATCH", headers: { "Content-Type": "application/json", "X-Upload-Content-Type": "application/json" }, body: "{}" });
+  return (await appel(s.headers.get("Location"), { method: "PUT", body: corps })).json();
+}
+
+/** Retrouve la cave déjà utilisée par ce compte, sinon la crée. */
+export async function ouvrirMaCave() {
+  await connexion();
+  const q = encodeURIComponent(`name='${NOM}' and trashed=false`);
+  const l = await (await appel(`${API}?q=${q}&orderBy=modifiedTime desc&fields=files(id)`)).json();
+  const f = l.files[0] || await (await appel(`${API}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: NOM, mimeType: "application/json" }) })).json();
+  garderReglages({ fid: f.id, rev: "", sale: 1 });
+}
+
+/** Laisse choisir un fichier partagé : c'est ce choix qui en donne l'accès à l'appli. */
+export async function rejoindre() {
+  await connexion();
+  await script("https://apis.google.com/js/api.js");
+  await new Promise((ok, ko) => gapi.load("picker", { callback: ok, onerror: () => ko(new Error("reseau")) }));
+  const P = google.picker, vue = new P.DocsView(P.ViewId.DOCS).setMode(P.DocsViewMode.LIST);
+  if (R.invite && vue.setFileIds) vue.setFileIds(R.invite); else vue.setQuery("Ma cave à vin");
+  const id = await new Promise(ok => new P.PickerBuilder().addView(vue).setOAuthToken(jeton.v).setDeveloperKey(R.cle).setAppId(R.cid.split("-")[0]).setLocale("fr").setTitle("Choisis « Ma cave à vin »")
+    .setCallback(d => { if (d.action === P.Action.PICKED) ok(d.docs[0].id); else if (d.action === P.Action.CANCEL) ok(null); }).build().setVisible(true));
+  if (!id) return false;
+  const m = await (await appel(`${API}/${encodeURIComponent(id)}?fields=${CH}&supportsAllDrives=true`)).json();
+  if (!m.capabilities?.canEdit) throw new Error("lecture");
+  lire(await (await appel(`${API}/${encodeURIComponent(id)}?alt=media`)).text());
+  garderReglages({ fid: id, rev: "", sale: 0 });
+  return true;
+}
+
+let enCours = null;
+/** Descend ce qui a changé, fusionne, puis remonte ce qui manque. */
+export const synchroniser = (etat, surChange) => enCours ??= (async () => {
+  const id = encodeURIComponent(R.fid);
+  const m = await (await appel(`${API}/${id}?fields=${CH}&supportsAllDrives=true`)).json();
+  if (m.trashed) throw new Error("introuvable");
+  let monter = !!R.sale;
+  if (m.headRevisionId !== R.rev || !R.rev) {
+    const t = await (await appel(`${API}/${id}?alt=media&supportsAllDrives=true`)).text();
+    if (t.trim()) { const f = fusionner(etat, lire(t)); if (f.change) await surChange(); monter = f.retard; } else monter = true;
+  }
+  let rev = m.headRevisionId;
+  if (monter) {
+    garderReglages({ sale: 0 }); // une modification pendant l'envoi le remettra à 1
+    try { rev = (await envoyer(id, ecrire(etat, true))).headRevisionId; } catch (e) { garderReglages({ sale: 1 }); throw e; }
+  } else garderReglages({ sale: 0 });
+  garderReglages({ rev, vu: Date.now() });
+})().finally(() => { enCours = null; });
+
+export const deconnecter = () => { jeton = null; garderReglages({ fid: "", rev: "", mail: "", sale: 0 }); };

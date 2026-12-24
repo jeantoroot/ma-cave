@@ -1,0 +1,41 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import { creerCave, fusionner, vide, lire, ecrire, csv, stade } from "../js/donnees.js";
+const V = (id, u, n = "Domaine Test") => ({ id, u, n, y: 2020, cl: 75, c: "R", r: "", f: 0, t: 0, h: [], acc: [], fs: [] });
+const copie = e => JSON.parse(JSON.stringify(e));
+test("deux téléphones convergent, dans les deux sens", () => {
+  const a = vide(); a.vins.x = V("x", 5, "Ancien"); a.vins.a = V("a", 5); const b = copie(a);
+  b.vins.x = V("x", 9, "Nouveau"); a.bts.z = { id: "z", u: 7, w: "a", k: "", s: null }; b.vins.a = { id: "a", del: 1, u: 8 };
+  const a2 = copie(a), b2 = copie(b); assert.deepEqual(fusionner(a2, b), { change: true, retard: true }); fusionner(b2, a);
+  assert.deepEqual(a2, { ...b2, bts: a2.bts }); assert.deepEqual(a2.bts, b2.bts); assert.equal(a2.vins.x.n, "Nouveau"); assert.ok(a2.vins.a.del);
+  assert.deepEqual(fusionner(a2, b2), { change: false, retard: false });
+});
+test("deux sorties simultanées du même vin comptent toutes les deux", () => {
+  const e = vide(); e.vins.a = V("a", 1); e.bts.p = { id: "p", u: 1, w: "a", k: "", s: null }; e.bts.q = { id: "q", u: 1, w: "a", k: "", s: null };
+  const f = copie(e); creerCave(e).poser([["bts", { ...e.bts.p, s: { d: 1 } }]]); creerCave(f).poser([["bts", { ...f.bts.q, s: { d: 2 } }]]);
+  fusionner(e, f); assert.equal(creerCave(e).enCave().length, 0); assert.equal(creerCave(e).sorties().length, 2);
+});
+test("une place prise deux fois : l'autre bouteille est à ranger", () => {
+  const e = vide(); e.vins.a = V("a", 1); e.cas.c = { id: "c", u: 1, n: "C", cols: 2, rows: 2 };
+  e.bts.p = { id: "p", u: 1, w: "a", k: "c:0:0", s: null }; e.bts.q = { id: "q", u: 2, w: "a", k: "c:0:0", s: null }; e.bts.r = { id: "r", u: 2, w: "a", k: "c:5:0", s: null };
+  const C = creerCave(e); assert.equal(C.plan()["c:0:0"].id, "q"); assert.deepEqual(C.aRanger().map(b => b.id), ["p", "r"]);
+});
+test("annuler rétablit et se synchronise", () => {
+  const e = vide(); e.vins.a = V("a", 1); const C = creerCave(e), u = C.poser([["vins", { ...e.vins.a, n: "B" }], ["vins", V("n", 0)]]);
+  const f = copie(e); u(); assert.equal(e.vins.a.n, "Domaine Test"); assert.equal(C.vin("n"), null); fusionner(f, e); assert.equal(f.vins.a.n, "Domaine Test");
+});
+test("la clé d'IA ne sort pas dans un export", () => {
+  const e = vide(); e.reg.ia = { id: "ia", v: "SECRET", u: 1 }; assert.ok(!ecrire(e).includes("SECRET")); assert.equal(lire(ecrire(e, true)).reg.ia.v, "SECRET");
+});
+test("un fichier abîmé ou hostile est nettoyé", () => {
+  assert.throws(() => lire("{}")); assert.throws(() => lire("pas du json"));
+  const e = lire(JSON.stringify({ app: "ma-cave", v: 1, vins: { a: { n: "A", ph: "javascript:1", fs: [{ t: "x", u: "javascript:1" }] }, "b\"><img": { n: "B" } } }));
+  assert.equal(e.vins.a.ph, ""); assert.deepEqual(e.vins.a.fs, []); assert.equal(Object.keys(e.vins).length, 1);
+});
+test("csv et stades", () => {
+  const e = vide(); e.vins.a = V("a", 1, "=1+1"); e.bts.p = { id: "p", u: 1, w: "a", k: "", s: null }; assert.ok(csv(creerCave(e)).includes("\"'=1+1\""));
+  assert.equal(stade({ f: 2020, t: 2025 }, 2026), "past"); assert.equal(stade({ f: 2020, t: 2026 }, 2026), "ok"); assert.equal(stade({ f: 2028, t: 2030 }, 2026), "wait"); assert.equal(stade({}, 2026), "unk");
+});
+test("une fiche enregistrée revient identique du fichier", () => {
+  const e = vide(), C = creerCave(e); C.poser([["vins", { id: "a", n: "A" }], ["bts", { id: "b", w: "a" }], ["cas", { id: "c", n: "C", cols: 6, rows: 3 }], ["reg", { id: "ia", v: "k" }]]);
+  assert.deepEqual(fusionner(e, lire(ecrire(e, true))), { change: false, retard: false });
+});
