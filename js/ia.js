@@ -75,3 +75,12 @@ Réponds seulement avec ce JSON : {"trouve": true ou false, "de": année, "a": a
   const ok = f > 1900 && t < 2150 && t >= (w.y || 0);
   return { fiche, f: ok ? f : 0, t: ok ? t : 0, web: d.trouve === true && src.length > 0, src, prix: src.length && Number(d.prix) > 0 && Number(d.prix) < 1e5 ? Number(d.prix) : 0, x: s(d.explication || "").slice(0, 400) };
 }
+
+/** Trois idées de repas pour finir ce vin à temps. */
+export async function idees(w, deja, cle) {
+  const { d } = await demander(LECTURE, cle, {
+    contents: [{ parts: [{ text: `Je veux ouvrir ce vin : « ${w.n} »${w.y ? ", " + w.y : ""}${w.r ? ", " + w.r : ""}, ${{ R: "rouge", B: "blanc", P: "rosé", S: "effervescent", D: "doux", O: "orange" }[w.c] || "couleur inconnue"}${w.vieux ? ", sans doute à son apogée ou un peu après : préfère des plats qui ne l'écrasent pas" : ""}. Propose trois plats simples de cuisine familiale qui vont avec, en six mots au plus chacun, en français.${deja.length ? " Autre chose que : " + deja.join(", ") + "." : ""}` }] }],
+    generationConfig: { temperature: .9, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["plats"], properties: { plats: { type: "ARRAY", items: { type: "STRING" } } } } }
+  }, 12e3);
+  return (Array.isArray(d.plats) ? d.plats : []).slice(0, 3).map(p => s(p).trim().slice(0, 80)).filter(Boolean);
+}
