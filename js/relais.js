@@ -35,7 +35,9 @@ function traiter(d) {
   if (!nom) return { erreur: "panne" };
   if (!compter(P)) return { erreur: "jour" };
   const prix = nom + an + " prix bouteille euros";
-  return chercher(d.a === "prix" ? [prix] : [nom + an + " apogée garde à boire", prix], cle);
+  const Q = d.a === "prix" ? [prix] : [nom + an + " apogée garde à boire", prix];
+  if (d.a === "fiche") Q.push(nom + " vigneron domaine site officiel cépages");
+  return chercher(Q, cle);
 }
 
 function compter(P) {
@@ -67,7 +69,7 @@ export async function appeler({ url, jeton }, corps) {
   if (!d?.ok) throw ko(d?.erreur || "panne", `${d?.erreur || "sans raison"} ${d?.code || ""}`.trim()); return d;
 }
 /** Pages trouvées pour un vin. Seuls son nom et son millésime partent. */
-export const pages = async (conf, w, quoi = "vin") => ((await appeler(conf, { a: quoi, n: w.n, y: w.y })).L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 12).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
+export const pages = async (conf, w, quoi = "vin") => ((await appeler(conf, { a: quoi, n: w.n, y: w.y })).L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 16).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
 
 const plat = s => norm(String(s || "")).replace(/[^a-z0-9€.,]+/g, " ").trim(), nombres = s => (String(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => Number(x.replace(",", ".")));
 /** La citation existe-t-elle vraiment dans la page ? */
@@ -78,6 +80,10 @@ export function periodeProuvee(d, L, y) {
   return N.includes(d.de) && N.includes(d.a) || N.includes(d.a) || !!y && N.includes(d.a - y);
 }
 export const prixProuve = (d, L) => d.prix > 0 && d.prix < 1e5 && citee(d.prix_citation, L[d.prix_source - 1]) && nombres(d.prix_citation).includes(d.prix);
+
+const PAS_VIGNERON = /(^|\.)(vivino|wine-searcher|vinatis|idealwine|nicolas|amazon|ebay|facebook|instagram|linkedin|x|youtube|tripadvisor|pagesjaunes|wikipedia|hachette-vins|larvf|viniou|oeni|cdiscount|carrefour|auchan|leclerc|intermarche|lidl|google|vin-vigne|vins|wineandco|millesima|lavinia|twil|petitballon|cavissima|societe|pappers|leboncoin)\.[a-z.]{2,6}$/;
+/** Adresse du site du vigneron, prise dans une page réellement trouvée. Jamais un marchand, un guide ou un réseau social. */
+export function siteVigneron(i, L) { try { const u = new URL(L[i - 1].u); return u.protocol === "https:" && !PAS_VIGNERON.test(u.hostname) && !/cave|shop|boutique|marchand|achat|vente|promo/.test(u.hostname) ? u.origin + "/" : ""; } catch { return ""; } }
 
 /** Le millésime annoncé pour un prix doit se lire dans la page, sinon il est inconnu (0). */
 export const anPrix = (d, L) => { const y = Number(d.prix_millesime), p = L[d.prix_source - 1]; return y > 1800 && y < 2200 && p && new RegExp(`(^|\\D)${y}(\\D|$)`).test(p.t + " " + p.c + " " + p.u) ? y : 0; };

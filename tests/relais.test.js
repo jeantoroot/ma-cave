@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import vm from "node:vm";
-import { script, lireRelais, nouveauJeton, periodeProuvee, prixProuve, anPrix } from "../js/relais.js";
+import { script, lireRelais, nouveauJeton, periodeProuvee, prixProuve, anPrix, siteVigneron } from "../js/relais.js";
 const J = nouveauJeton(), U = "https://script.google.com/macros/s/AKfycbx_0123456789abcdefghij/exec";
 /** Fait tourner le vrai script avec de faux services Google. */
 function relais(statut = 200) {
@@ -26,3 +26,4 @@ test("une période publiée doit être citée mot pour mot", () => {
 });
 test("la recherche de prix ne consomme qu'une question", () => { const r = relais(); r.props.TAVILY = "tvly-x"; r.dit({ j: J, a: "prix", n: "Puy", y: 2011 }); assert.equal(r.appels.length, 1); assert.equal(JSON.parse(r.appels[0].payload).query, "Puy 2011 prix bouteille euros"); });
 test("le millésime d'un prix doit figurer dans la page", () => { const L = [{ t: "Puy 2015", u: "https://a.fr/", c: "24,50 € la bouteille" }]; assert.equal(anPrix({ prix_source: 1, prix_millesime: 2015 }, L), 2015); assert.equal(anPrix({ prix_source: 1, prix_millesime: 2011 }, L), 0); assert.equal(anPrix({ prix_source: 3, prix_millesime: 2015 }, L), 0); });
+test("le site du vigneron vient d'une page trouvée, jamais d'un marchand", () => { const L = [{ u: "https://www.domaine-truc.fr/vins/rouge?x=1" }, { u: "https://www.vivino.com/x" }, { u: "https://lacavedetruc.fr/" }, { u: "http://truc.fr/" }]; assert.equal(siteVigneron(1, L), "https://www.domaine-truc.fr/"); for (const i of [0, 2, 3, 4, 9]) assert.equal(siteVigneron(i, L), ""); });

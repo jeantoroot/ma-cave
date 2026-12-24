@@ -131,3 +131,22 @@ export function completer(etat, brut) {
   }
   return R;
 }
+
+const nu = s => norm(s).replace(/\b(aoc|aop|igp|appellation|controlee|protegee|d'origine)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+/** Valeurs d'un champ qui peuvent servir de filtre. Les cépages sont séparés, sans leur pourcentage. */
+export function valeursDe(w, k) {
+  const v = { r: w.r, app: w.tk?.app, vn: w.vg?.nom, cep: w.tk?.cep }[k]; if (!v) return [];
+  return (k === "cep" ? v.split(/,|;|\/|\+| et /) : [v]).map(x => (k === "cep" ? x.replace(/\(.*?\)|\d+(?:[.,]\d+)?\s*%?/g, "") : x).trim()).filter(Boolean);
+}
+export const memeValeur = (w, k, v) => valeursDe(w, k).some(x => nu(x) === nu(v));
+
+/** Reprend ce que d'autres fiches de la cave savent déjà : le vigneron et sa région, la région d'une appellation.
+    Jamais les cépages, l'apogée ou le prix, qui changent selon la cuvée et l'année. */
+export function heriter(w, vins) {
+  const n = { ...w, tk: { ...w.tk }, vg: { ...w.vg } }, A = vins.filter(x => x.id !== w.id), dans = v => { const m = nu(v); return m.length > 5 && (" " + nu(w.n) + " ").includes(" " + m + " "); }, unique = L => { const S = [...new Map(L.filter(Boolean).map(x => [nu(x), x])).values()]; return S.length === 1 ? S[0] : ""; };
+  if (!n.vg.nom) n.vg.nom = A.map(x => x.vg?.nom).filter(v => v && dans(v)).sort((a, b) => b.length - a.length)[0] || "";
+  if (n.vg.nom) { const F = A.filter(x => memeValeur(x, "vn", n.vg.nom)); for (const k of ["com", "txt", "url"]) n.vg[k] ||= unique(F.map(x => x.vg[k])); n.r ||= unique(F.map(x => x.r)); }
+  if (!n.tk.app) n.tk.app = A.map(x => x.tk?.app).filter(v => v && dans(v)).sort((a, b) => b.length - a.length)[0] || "";
+  if (n.tk.app) n.r ||= unique(A.filter(x => memeValeur(x, "app", n.tk.app)).map(x => x.r));
+  return n;
+}

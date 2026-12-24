@@ -45,3 +45,12 @@ test("un prix en ligne n'écrase jamais un prix noté", async () => {
   assert.equal(valeur(w), 12); assert.equal(prixNote(w).v, 12); assert.equal(prixEnLigne(w).v, 30); assert.equal(valeur({ ...w, h: [] }), 30); assert.equal(valeur({ ...w, h: [], b: 9 }), 9);
   assert.equal(sansPrix(w), false); assert.equal(sansPrix({ n: "A", h: [], px: null, pd: Date.now() }), false); assert.equal(sansPrix({ n: "A", h: [], px: null, pd: 0 }), true);
 });
+
+test("une fiche reprend de la cave ce qui est commun, pas ce qui change selon la cuvée", async () => {
+  const { heriter, valeursDe, memeValeur } = await import("../js/donnees.js"), V = (id, n, o = {}) => ({ id, n, y: 2020, r: "", tk: { app: "", cep: "" }, vg: { nom: "", com: "", txt: "", url: "" }, ...o });
+  const a = V("a", "Domaine Truc Rosé", { r: "Loire", tk: { app: "Chinon", cep: "Cabernet franc 100 %" }, vg: { nom: "Domaine Truc", com: "Panzoult", txt: "", url: "https://truc.fr/" } });
+  const n = heriter(V("b", "Domaine Truc Vieilles Vignes"), [a]); assert.equal(n.vg.nom, "Domaine Truc"); assert.equal(n.vg.url, "https://truc.fr/"); assert.equal(n.r, "Loire"); assert.equal(n.tk.app, ""); assert.equal(n.tk.cep, "");
+  assert.equal(heriter(V("c", "Le Clos, Chinon"), [a]).r, "Loire"); assert.equal(heriter(V("d", "Autre chose"), [a]).r, "");
+  assert.equal(heriter(V("e", "Domaine Truc", { r: "Alsace" }), [a]).r, "Alsace");
+  assert.deepEqual(valeursDe({ tk: { cep: "Merlot 60 %, Cabernet franc (40%)" } }, "cep"), ["Merlot", "Cabernet franc"]); assert.ok(memeValeur({ tk: { app: "AOC Chinon" } }, "app", "chinon"));
+});
