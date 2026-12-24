@@ -40,7 +40,7 @@ function propre(t, id, r) {
     ph: /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(r.ph || "") ? r.ph : "", pf: r.pf ? 1 : 0, todo: r.todo ? 1 : 0 };
   if (t === "bts") return { id, u, w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
     s: r.s ? { d: nb(r.s.d, 1e14) || 1, w: txt(r.s.w, 30), n: Math.min(5, nb(r.s.n)), o: txt(r.s.o, 40), p: txt(r.s.p, 80), c: txt(r.s.c, 600) } : null };
-  if (t === "cas") return { id, u, n: txt(r.n, 40), cols: Math.min(14, Math.ceil(nb(r.cols))) || 6, rows: Math.min(20, Math.ceil(nb(r.rows))) || 3,
+  if (t === "cas") return { id, u, ...(r.zone ? { zone: 1 } : {}), n: txt(r.n, 40), cols: Math.min(14, Math.ceil(nb(r.cols))) || 6, rows: Math.min(20, Math.ceil(nb(r.rows))) || 3,
     mat: ["metal", "plastique", "bois"].includes(r.mat) ? r.mat : "metal", x: nb(r.x, 200), y: nb(r.y, 200) };
   if (id === "ia" || id === "pk") return { id, u, v: txt(r.v, 200) }; // clés Gemini et sélecteur de fichiers
 }
@@ -72,7 +72,9 @@ export function creerCave(etat, surChangement = () => { }) {
     },
     vin: id => { const w = etat.vins[id]; return w && !w.del ? w : null; },
     casier: id => { const r = etat.cas[id]; return r && !r.del ? r : null; },
-    casiers: () => Object.values(etat.cas).filter(r => !r.del).sort((a, b) => a.x - b.x || a.y - b.y || (a.id < b.id ? -1 : 1)),
+    /** Endroits sans casier : frigo, étagère… Un nom, et les bouteilles qui y sont. */
+    zones: () => Object.values(etat.cas).filter(r => !r.del && r.zone).sort((a, b) => a.n.localeCompare(b.n) || (a.id < b.id ? -1 : 1)),
+    casiers: () => Object.values(etat.cas).filter(r => !r.del && !r.zone).sort((a, b) => a.x - b.x || a.y - b.y || (a.id < b.id ? -1 : 1)),
     toutes: () => Object.values(etat.bts).filter(b => !b.del && C.vin(b.w)),
     enCave: id => C.toutes().filter(b => !b.s && (!id || b.w === id)),
     sorties: () => C.toutes().filter(b => b.s).sort((a, b) => b.s.d - a.s.d || (a.id < b.id ? -1 : 1)),
@@ -83,7 +85,8 @@ export function creerCave(etat, surChangement = () => { }) {
       for (const b of C.enCave()) {
         if (!b.k) continue;
         const [c, x, y] = b.k.split(":"), r = C.casier(c);
-        if (r && x < r.cols && y < r.rows && (!p[b.k] || plusRecent(b, p[b.k]))) p[b.k] = b;
+        if (r?.zone) p[c + ":0:0:" + b.id] = b;
+        else if (r && x < r.cols && y < r.rows && (!p[b.k] || plusRecent(b, p[b.k]))) p[b.k] = b;
       }
       return p;
     },
@@ -101,7 +104,7 @@ export function csv(C) {
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep, w.tk?.deg, w.vg?.nom, w.f || "", w.t || "", w.b || "", valeur(w) || "", r ? r.n : "", r ? +y + 1 : "", r ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep, w.tk?.deg, w.vg?.nom, w.f || "", w.t || "", w.b || "", valeur(w) || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }

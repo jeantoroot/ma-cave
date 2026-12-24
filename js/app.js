@@ -141,6 +141,12 @@ const date = () => { const d = new Date(); return [d.getFullYear(), String(d.get
 const bouteilles = (w, n) => Array.from({ length: n }, () => ["bts", { id: uid(), w, k: "", s: null }]);
 const ranger = ids => { if (!ids.length) return; E.porte = { b: ids[0], file: ids.slice(1) }; E.ring = ""; E.lum = E.oq = ""; aller("cave"); };
 function ajouter(w, q) { const id = uid(), B = bouteilles(id, q); C.poser([["vins", { ...w, id }], ...B]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); }
+/** Range la bouteille en main, puis passe à la suivante. */
+function poserIci(k) {
+  const p = E.porte, z = C.casier(k.split(":")[0]); C.poser([["bts", { ...etat.bts[p.b], k }]]);
+  if (p.file?.length) E.porte = { b: p.file[0], file: p.file.slice(1) }; else { E.porte = null; E.ring = z.zone ? "" : k; }
+  dessiner(); if (z.zone) dit("Rangée : " + z.n + ".");
+}
 const aDroite = (rows = 3) => { const L = C.casiers(); return { x: L.length ? Math.max(...L.map(r => r.x + r.cols)) + 1 : 0, y: Math.max(rows, ...L.map(r => r.y + r.rows)) - rows }; };
 const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r => r.n); let i = 2; while (L.includes(b + " " + i)) i++; return b + " " + i; };
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
@@ -148,18 +154,22 @@ const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
 const A = {
   humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, tourner() { E.tour += 3; dessiner(); }, ouvrir(d) { aller("vin-" + d.id); }, voir(d) { E.filtre = d.k; E.q = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
   retour() { const v = route()[0]; if (v === "ajout") { E.ajout = null; brouillon = null; dessiner(); } else if (v === "casier") { E.ring = ""; aller("cave"); } else if (v === "note") aller("journal"); else if (history.length > 1) history.back(); else aller("accueil"); },
-  casier(d) { E.ring = ""; aller("casier-" + d.id); },
+  casier(d) {
+    if (E.porte && C.casier(d.id)?.zone) return poserIci(d.id + ":0:0");
+    E.ring = ""; aller("casier-" + d.id);
+  },
   nouveau() { C.poser([["cas", { ...aDroite(), id: uid(), n: "Casier " + (C.casiers().length + 1), cols: 6, rows: 3, mat: "metal" }]]); if (route()[0] === "casiers") dessiner(); else aller("casiers"); $("#app .rack:last-of-type")?.scrollIntoView({ block: "center" }); },
+  nouvelleZone() { const noms = C.zones().map(z => z.n); C.poser([["cas", { id: uid(), zone: 1, n: ["Frigo", "Étagère", "Carton"].find(n => !noms.includes(n)) || "Autre endroit" }]]); dessiner(); },
   copierCasier(d) { const r = C.casier(d.id); C.poser([["cas", { ...r, ...aDroite(r.rows), id: uid(), n: nomLibre(r.n) }]]); dessiner(); $("#app .rack:last-of-type")?.scrollIntoView({ block: "center" }); dit("Casier copié."); },
   viderCasiers() { const u = C.poser(C.casiers().map(r => ["cas", { id: r.id, del: 1 }])); dessiner(); scrollTo(0, 0); dit("Casiers effacés, tes bouteilles sont toujours là.", u); },
   ranger(d) { ranger(C.aRanger().filter(b => b.w === d.id).map(b => b.id)); }, toutRanger() { ranger(C.aRanger().map(b => b.id)); }, lacher() { E.porte = null; dessiner(); }, passer() { const p = E.porte; E.porte = { b: p.file[0], file: [...p.file.slice(1), p.b] }; dessiner(); },
   place(d) {
     const b = C.plan()[d.k];
-    if (E.porte) { if (b) return dit("Cette place est prise."); const p = E.porte; C.poser([["bts", { ...etat.bts[p.b], k: d.k }]]); if (p.file?.length) E.porte = { b: p.file[0], file: p.file.slice(1) }; else { E.porte = null; E.ring = d.k; } return dessiner(); }
+    if (E.porte) { if (b) return dit("Cette place est prise."); return poserIci(d.k); }
     if (b) { E.ring = E.ring === d.k ? "" : d.k; dessiner(); } else aller("choisir-" + d.k);
   },
-  mettre(d, e) { const k = e.closest("[data-slot]").dataset.slot, b = C.aRanger().find(b => b.w === d.id); C.poser([["bts", { ...b, k }]]); E.ring = k; aller("casier-" + k.split(":")[0]); },
-  deplacer() { E.porte = { b: C.plan()[E.ring].id }; E.ring = ""; dessiner(); scrollTo(0, 0); }, retirer() { const u = C.poser([["bts", { ...C.plan()[E.ring], k: "" }]]); E.ring = ""; dessiner(); dit("Bouteille à ranger.", u); },
+  mettre(d, e) { const k = e.closest("[data-slot]").dataset.slot, b = C.aRanger().find(b => b.w === d.id); C.poser([["bts", { ...b, k }]]); E.ring = C.casier(k.split(":")[0]).zone ? "" : k; aller("casier-" + k.split(":")[0]); },
+  deplacer() { E.porte = { b: C.plan()[E.ring].id }; E.ring = ""; if (C.casier(route()[1])?.zone) aller("cave"); else { dessiner(); scrollTo(0, 0); } }, retirer() { const u = C.poser([["bts", { ...C.plan()[E.ring], k: "" }]]); E.ring = ""; dessiner(); dit("Bouteille à ranger.", u); },
   ou(d) { E.ring = X.placees(d.id)[0]; E.lum = E.oq = ""; aller("casier-" + E.ring.split(":")[0]); },
   taille(d) {
     const id = d.id || route()[1], r = nomCasier(C.casier(id)), avant = C.aRanger().length, v = Math.max(1, Math.min(d.d === "cols" ? 14 : 20, r[d.d] + +d.v)), plus = v - r[d.d], bord = d.d === "cols" ? r.x + r.cols : r.y + r.rows; if (!plus) return;
@@ -168,7 +178,7 @@ const A = {
     C.poser([["cas", { ...r, [d.d]: v }], ...pousse]); dessiner(); const n = C.aRanger().length - avant; if (n > 0) dit(pl(n, "bouteille") + " à ranger ailleurs.");
   },
   matiere(d) { C.poser([["cas", { ...nomCasier(C.casier(d.id || route()[1])), mat: d.k }]]); dessiner(); },
-  supprCasier(d) { const u = C.poser([["cas", { id: d.id || route()[1], del: 1 }]]); if (route()[0] === "casiers") dessiner(); else aller("cave"); dit("Casier supprimé, ses bouteilles sont à ranger.", u); },
+  supprCasier(d) { const u = C.poser([["cas", { id: d.id || route()[1], del: 1 }]]); if (route()[0] === "casiers") dessiner(); else aller("cave"); dit("Supprimé. Les bouteilles rangées là sont à ranger.", u); },
   encore(d) { const [b] = bouteilles(d.id, 1); C.poser([b]); ranger([b[1].id]); }, plusSimple() { E.humeur = "simple"; E.tour = 0; aller("accueil"); },
   etoile(d, e) { const f = e.closest("form"), i = f.elements.n; i.value = i.value === d.v ? "" : d.v; peindre(f); noter(f); }, choix(d, e) { const f = e.closest("form"), i = f.elements[d.n]; i.value = i.value === d.v && d.n === "o" ? "" : d.v; peindre(f); noter(f); },
   remettre(d) { const u = C.poser([["bts", { ...etat.bts[d.id], s: null }]]); dessiner(); dit("Bouteille remise en cave.", u); },
@@ -235,7 +245,7 @@ const F = {
 
 async function importer(fichier) {
   if (!fichier) return;
-  try { const d = lire(await fichier.text()), n = C.enCave().length; d.reg = {}; const { change } = fusionner(etat, d); if (change) { C.poser([]); } aller("accueil"); dit(change ? pl(C.enCave().length - n, "bouteille") + " importées." : "Ce fichier est déjà dans ta cave."); } catch (e) { dit(dire(e)); }
+  try { const d = lire(await fichier.text()), n = C.enCave().length; d.reg = {}; const { change } = fusionner(etat, d); if (change) { C.poser([]); } aller("accueil"); const plus = C.enCave().length - n; dit(change ? plus > 0 ? pl(plus, "bouteille") + (plus > 1 ? " importées." : " importée.") : "Cave mise à jour." : "Ce fichier est déjà dans ta cave."); } catch (e) { dit(dire(e)); }
 }
 
 // ---------- Événements

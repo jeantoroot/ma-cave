@@ -79,3 +79,4 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;margin:10p
 .card input,.card select{background:var(--bg)}
 html{scroll-padding-bottom:120px}
 .rack{display:grid;gap:14px}.card .chip{background:var(--bg)}.card .chip[aria-pressed=true]{background:var(--wine);color:#fff}.card .step button{background:var(--bg)}.card .btn.danger{background:#b3261e;color:#fff}
+.zone{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
