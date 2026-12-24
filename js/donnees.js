@@ -46,8 +46,8 @@ function propre(t, id, r) {
   const g = t === "vins" ? garde(r) : null;
   if (t === "vins") return {
     // tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos.
-    // Ces champs, « te » (cépages estimés), « ta » (mots personnels) et « no » (note personnelle) se placent avant « n », dans l'ordre inverse de l'alphabet : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
-    id, u, ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
+    // Ces champs, « te » (cépages estimés), « ta » (mots personnels), « sp » (à ne pas réunir avec ses autres millésimes) et « no » (note personnelle) se placent avant « n », dans l'ordre inverse de l'alphabet : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
+    id, u, ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(r.sp ? { sp: 1 } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
     f: g.f, t: g.t, fe: g.fe ?? (["moi", "web", "est", "dos"].includes(r.fe) ? r.fe : ""), fx: g.fx ?? txt(r.fx, 400),
     fs: (Array.isArray(r.fs) ? r.fs : []).slice(0, 6).map(s => ({ t: txt(s?.t, 120), u: lien(s?.u) })).filter(s => s.u),
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
@@ -123,6 +123,17 @@ export const stade = (w, an = new Date().getFullYear()) => !w.t ? "unk" : w.t < 
 /** Période approximative d'un vin sans millésime : on ne montre jamais ses années de calendrier. */
 export const approx = w => !w.y && (!!w.tw || !!w.t && !["moi", "web", "dos"].includes(w.fe));
 export const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe");
+
+/** Même vin d'une année à l'autre : même nom, même couleur, même contenance. Un vigneron différent suffit à les distinguer. */
+export const cleVin = w => [norm(w.n).replace(/\b(19|20)\d\d\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim(), w.c, w.cl].join("|");
+/** Réunit pour l'affichage les millésimes d'un même vin, à la place du premier. Les fiches ne changent pas. */
+export function reunir(vins) {
+  const M = new Map(), R = []; for (const w of vins) {
+    const k = cleVin(w), G = !w.sp && !w.todo && w.c ? M.get(k) : null, v = nu(w.vg?.nom || "");
+    if (G && (!v || !G.v || v === G.v)) { G.L.push(w); G.v ||= v; } else { const N = { L: [w], v }; R.push(N); if (!w.sp && !w.todo && w.c && !G) M.set(k, N); }
+  }
+  return R.flatMap(({ L }) => new Set(L.map(w => w.y)).size > 1 ? [[...L].sort((a, b) => (a.y || 9999) - (b.y || 9999))] : L.map(w => [w]));
+}
 
 export function csv(C) {
   const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Mes mots", "Ma note", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];

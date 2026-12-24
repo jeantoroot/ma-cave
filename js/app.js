@@ -1,4 +1,5 @@
-import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, motsConnus, approx, norm, heriter, fusionner, completer as completerFiches } from "./donnees.js";
+import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, completer as completerFiches } from "./donnees.js";
+import { FAMILLES } from "./accords.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I, codeBarres } from "./dessin.js";
 import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
@@ -43,7 +44,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
+const E = { humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -98,7 +99,7 @@ let dernier = "", brouillon = null;
 const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
 // Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
 const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
-const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3).data.replace(/\d+/g, "").trim();
+const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3)?.data.replace(/\d+/g, "").trim() || "";
 let remplace = false; const hauteurs = new Map(), pile = []; // position de chaque écran visité, rendue au retour en arrière
 function dessiner() {
   const [v, a] = route(), y = scrollY, h = v + a, meme = h === dernier, cx = $(".chips")?.scrollLeft || 0, actif = repere(document.activeElement);
@@ -444,6 +445,9 @@ const A = {
   },
   invAjouter(d) { const p = R.inv.plus[+d.v], [b] = bouteilles(p.w, 1), r = C.casier(p.l); b[1].k = r?.zone ? p.l + ":0:0" : ""; C.poser([b]); R.inv.plus.splice(+d.v, 1); R.inv.vus[b[1].id] = r?.zone ? p.l : ""; garderInv(); dessiner(); dit(r?.zone ? "Bouteille ajoutée." : "Bouteille ajoutée, à ranger."); }, invIgnorer(d) { R.inv.plus.splice(+d.v, 1); garderInv(); dessiner(); },
   invFin() { garderReglages({ inv: null, invFait: Date.now() }); aller("cave"); dit("Inventaire terminé."); },
+  plat(d) { E.plat = d.k === "mer" ? "Fruits de mer" : FAMILLES[d.k].l; E.tourP = 0; dessiner(); }, tournerPlat() { E.tourP += 3; $("#ouvrir").innerHTML = X.ouvrirQuoi(); },
+  separer(d) { const w = C.vin(d.id), k = cleVin(w), L = C.vins().filter(x => cleVin(x) === k && !x.sp), u = C.poser(L.map(x => ["vins", { ...x, sp: 1 }])); dessiner(); dit("Vins séparés dans la liste.", u); },
+  reunirVin(d) { const w = C.vin(d.id), k = cleVin(w), L = Object.values(etat.vins).filter(x => !x.del && x.sp && cleVin(x) === k), u = C.poser(L.map(x => ["vins", { ...x, sp: 0 }])); dessiner(); dit("Millésimes réunis dans la liste.", u); },
   autresVite() { E.vite += 3; dessiner(); },
   voisin(d) {
     const [v, id] = route(), n = +d.v; if (v !== "vin") return; const S = X.suite(id), suivant = S[S.indexOf(id) + n]; if (!suivant) return;
@@ -656,8 +660,9 @@ function rendu(titre, lignes, o = {}) {
 document.addEventListener("click", e => { if (e.target.id === "zoom") return A.fermerZoom(); if (e.target.id === "lecteur") return A.fermerLecteur(); if (e.target.id === "ean") return A.fermerCode(); const b = e.target.closest("[data-a]"); if (b && !b.disabled && Object.hasOwn(A, b.dataset.a)) A[b.dataset.a](b.dataset, b); });
 document.addEventListener("keydown", e => { const b = e.target.closest?.("g[data-a]"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); A[b.dataset.a]?.(b.dataset, b); } });
 $("#toast").addEventListener("click", e => { if (!e.target.closest("button")) $("#toast").hidden = true; }); // un toucher l'écarte s'il cache quelque chose
+document.addEventListener("toggle", e => { const g = e.target.dataset?.g; if (g && !E.q && !E.cr) E.groupes = e.target.open ? [...new Set([...E.groupes, g])] : E.groupes.filter(x => x !== g); }, true);
 document.addEventListener("submit", e => { e.preventDefault(); const f = e.target; brouillon = null; F[f.dataset.f](f); });
-document.addEventListener("input", e => { const t = e.target; if (t.id === "iq") { E.iq = t.value; $("#ihits").innerHTML = X.invCherche(); } else if (t.id === "hq") { E.hq = t.value; $("#hhits").innerHTML = X.chercherVite(); } else if (t.id === "q") { E.q = t.value; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
+document.addEventListener("input", e => { const t = e.target; if (t.id === "iq") { E.iq = t.value; $("#ihits").innerHTML = X.invCherche(); } else if (t.id === "hq") { E.hq = t.value; $("#hhits").innerHTML = X.chercherVite(); } else if (t.id === "plat") { E.plat = t.value; E.tourP = 0; $("#ouvrir").innerHTML = X.ouvrirQuoi(); } else if (t.id === "q") { E.q = t.value; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
 // Android peut redessiner l'appli pendant qu'on choisit un fichier : le champ touché n'est alors plus dans la page, et son choix
 // n'arriverait jamais. On écoute donc le champ lui-même. S'il a fallu recharger toute la page, on le dit au retour.
 const suivis = new WeakSet(), choix = v => { try { v ? sessionStorage.setItem("choix", JSON.stringify(v)) : sessionStorage.removeItem("choix"); } catch { } };
