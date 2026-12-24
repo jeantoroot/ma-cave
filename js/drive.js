@@ -61,15 +61,25 @@ export async function ouvrirMaCave() {
   garderReglages({ fid: f.id, rev: "", sale: 1 });
 }
 
-/** Laisse choisir un fichier partagé : c'est ce choix qui en donne l'accès à l'appli. */
-export async function rejoindre() {
-  await connexion();
+/** Même compte sur un autre appareil : l'accès existe déjà, inutile de choisir le fichier. */
+async function dejaAccessible(id) {
+  try { return !(await (await appel(`${API}/${encodeURIComponent(id)}?fields=${CH}&supportsAllDrives=true`)).json()).trashed; }
+  catch (e) { if (e.message === "introuvable" || e.message === "interdit") return false; throw e; }
+}
+
+async function choisir() {
   await script("https://apis.google.com/js/api.js");
   await new Promise((ok, ko) => gapi.load("picker", { callback: ok, onerror: () => ko(new Error("reseau")) }));
   const P = google.picker, vue = new P.DocsView(P.ViewId.DOCS).setMode(P.DocsViewMode.LIST);
   if (R.invite && vue.setFileIds) vue.setFileIds(R.invite); else vue.setQuery("Ma cave à vin");
-  const id = await new Promise(ok => new P.PickerBuilder().addView(vue).setOAuthToken(jeton.v).setDeveloperKey(R.cle).setAppId(R.cid.split("-")[0]).setLocale("fr").setTitle("Choisis « Ma cave à vin »")
+  return new Promise(ok => new P.PickerBuilder().addView(vue).setOAuthToken(jeton.v).setDeveloperKey(R.cle).setAppId(R.cid.split("-")[0]).setLocale("fr").setTitle("Choisis « Ma cave à vin »")
     .setCallback(d => { if (d.action === P.Action.PICKED) ok(d.docs[0].id); else if (d.action === P.Action.CANCEL) ok(null); }).build().setVisible(true));
+}
+
+/** Ouvre la cave de l'invitation. Sinon, laisse choisir le fichier : c'est ce choix qui en donne l'accès à l'appli. */
+export async function rejoindre() {
+  await connexion();
+  const id = R.invite && await dejaAccessible(R.invite) ? R.invite : await choisir();
   if (!id) return false;
   const m = await (await appel(`${API}/${encodeURIComponent(id)}?fields=${CH}&supportsAllDrives=true`)).json();
   if (!m.capabilities?.canEdit) throw new Error("lecture");

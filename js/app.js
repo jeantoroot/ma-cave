@@ -177,7 +177,9 @@ const A = {
   async driveMien() { try { await drive.ouvrirMaCave(); refuse = false; dessiner(); await synchro("bouton"); } catch (e) { dit(dire(e)); } },
   async driveRejoindre() { try { if (await drive.rejoindre()) { garderReglages({ invite: "" }); await synchro("bouton"); aller("accueil"); } } catch (e) { dit(dire(e)); } },
   synchro() { refuse = false; synchro("bouton"); }, detacher() { drive.deconnecter(); sy = ""; dessiner(); dit("Déconnecté. La cave reste sur ce téléphone."); }, oublierGoogle() { garderReglages({ cid: "", cle: "" }); dessiner(); },
-  async inviter() { const l = location.origin + location.pathname + "#invitation-" + btoa(JSON.stringify({ c: R.cid, k: R.cle, f: R.fid })).replace(/\+/g, ".").replace(/\//g, "_").replace(/=+$/, ""); try { if (navigator.share) await navigator.share({ title: "Ma cave", text: "Rejoins notre cave à vin", url: l }); else { await navigator.clipboard.writeText(l); dit("Lien copié."); } } catch (e) { if (e.name !== "AbortError") dit("Le partage n'a pas marché. Réessaie."); } },
+  async inviter() { if (!navigator.share) return A.copierLien(); try { await navigator.share({ title: "Ma cave", text: "Rejoins notre cave à vin", url: lienInvitation() }); } catch (e) { if (e.name !== "AbortError") dit("L'envoi n'a pas marché. Essaie « Copier le lien »."); } },
+  async copierLien() { try { await navigator.clipboard.writeText(lienInvitation()); dit("Lien copié."); } catch { dit("La copie n'a pas marché. Essaie « Envoyer le lien »."); } },
+  refuserInvitation() { garderReglages({ invite: "" }); dessiner(); },
   oterCle() { const u = C.poser([["reg", { id: "ia", v: "" }]]); dessiner(); dit("Clé retirée.", u); },
   exporter() { telecharger(`ma-cave-${date()}.json`, ecrire(etat), "application/json"); }, exporterCsv() { telecharger(`ma-cave-${date()}.csv`, csv(C), "text/csv;charset=utf-8"); },
   annuler() { $("#toast").hidden = true; defaire?.(); defaire = null; dessiner(); }, recharger() { location.reload(); }
@@ -220,6 +222,7 @@ document.addEventListener("pointermove", e => { if (gc && E.cadre) { E.cadre.x =
 document.addEventListener("pointerup", e => { gc = null; if (!gr) return; const [x, y] = ici(e), r = gr.r; gr = null; if (C.casiers().some(o => o.id !== r.id && x < o.x + o.cols && o.x < x + r.cols && y < o.y + o.rows && o.y < y + r.rows)) dit("Il y a déjà un casier ici."); else if (x !== r.x || y !== r.y) C.poser([["cas", { ...r, x, y }]]); dessiner(); });
 document.addEventListener("pointercancel", () => { gc = null; if (gr) { gr = null; dessiner(); } });
 addEventListener("resize", ajuster);
+const lienInvitation = () => location.origin + location.pathname + "#invitation-" + btoa(JSON.stringify({ c: R.cid, k: R.cle, f: R.fid })).replace(/\+/g, ".").replace(/\//g, "_").replace(/=+$/, "");
 function invitation() { const m = location.hash.match(/^#invitation-([\w.-]+)$/); if (!m) return; try { const d = JSON.parse(atob(m[1].replace(/\./g, "+").replace(/_/g, "/"))); if (!R.fid && /^\d+-\w+\.apps\.googleusercontent\.com$/.test(d.c) && /^[\w.-]{10,120}$/.test(d.k) && /^[\w-]{10,120}$/.test(d.f)) garderReglages({ cid: d.c, cle: d.k, invite: d.f }); } catch { } history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); drive.preparer().catch(() => { }); }
 addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "cave") E.bouge = false, E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null; if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 addEventListener("online", () => { lireEnAttente(); synchro(false); }); addEventListener("offline", pastille);
