@@ -94,7 +94,7 @@ const APP = { installee: () => matchMedia("(display-mode: standalone)").matches 
 const X = ecrans(C, E, SY, APP), V = X.V;
 const route = () => { const h = decodeURIComponent(location.hash.slice(1)) || "accueil", i = h.indexOf("-"), v = i < 0 ? h : h.slice(0, i); return Object.hasOwn(V, v) ? [v, i < 0 ? "" : h.slice(i + 1)] : ["accueil", ""]; };
 let dernier = "", brouillon = null;
-const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Journal", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
+const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
 // Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
 const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
 const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3).data.replace(/\d+/g, "").trim();
@@ -108,8 +108,8 @@ function dessiner() {
   if (meme) document.querySelectorAll("#app details").forEach(d => { if (ouverts.includes(nomVolet(d))) d.open = true; if (fermes.includes(nomVolet(d))) d.open = false; });
   if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; peindre(f); } }
-  const onglet = { vin: "vins", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "journal", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
-  $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["journal", "Journal", "book"], ["reglages", "Mon compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
+  const onglet = { vin: "vins", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
+  $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
   if (!meme && dernier && !remplace) { hauteurs.set(dernier, y); if (pile.at(-1) === h) { pile.pop(); haut = hauteurs.get(h) || 0; } else { pile.push(dernier); if (pile.length > 40) pile.shift(); } }
@@ -416,7 +416,7 @@ const A = {
   invCodes() {
     lecteur(c => { const K = parCode(c).filter(w => C.enCave(w.id).length); if (!K.length) { E.ic = { L: [], code: c }; dessiner(); dit("Code encore inconnu. Trouve ce vin par son nom ou en photo : le code sera retenu."); return true; } const m = invVu(K, c); if (!m) return true; $("#lmsg").textContent = m; return false; }, invPhoto, "Montre un code-barres, ou l'étiquette puis touche le bouton.");
   },
-  invSortir(d) { const u = C.poser([["bts", { ...etat.bts[d.id], k: "", s: { d: Date.now(), w: "Absente à l'inventaire" } }]]); dessiner(); dit("Sortie de la cave. Elle reste dans le journal.", u); },
+  invSortir(d) { const u = C.poser([["bts", { ...etat.bts[d.id], k: "", s: { d: Date.now(), w: "Absente à l'inventaire" } }]]); dessiner(); dit("Sortie de la cave. Tu la retrouves dans Vins, « Sorties ».", u); },
   invBouger() {
     const P = Object.fromEntries(Object.entries(C.plan()).map(([k, b]) => [k, C.vin(b.w)])), F = [];
     for (const [b, l] of bilan(R.inv, C).bouge) { const r = C.casier(l), s = r && !r.zone ? suggerer(C.vin(b.w), [r], P) : null, k = r?.zone ? l + ":0:0" : s?.k || ""; if (s) P[k] = C.vin(b.w); F.push(["bts", { ...b, k }]); }
