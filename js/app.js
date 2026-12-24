@@ -1,9 +1,9 @@
-import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, heriter, fusionner, completer as completerFiches } from "./donnees.js";
+import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, bonCaractere, heriter, fusionner, completer as completerFiches } from "./donnees.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I, codeBarres } from "./dessin.js";
-import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
+import { ecrans, pl, VERSION, PLATS, aCompleter, sansCaractere } from "./ecrans.js";
 import * as drive from "./drive.js";
-import { lireEtiquette, lireDos, chercher, estimer, synthese, prixDansPages, idees } from "./ia.js";
+import { lireEtiquette, lireDos, chercher, estimer, synthese, decrire, prixDansPages, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitFilmer } from "./reconnaitre.js";
 import { pointer, lieux, bilan, freres } from "./inventaire.js";
 import { suggerer } from "./rangement.js";
@@ -41,7 +41,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "", sansCam: 0 };
+const E = { humeur: "diner", hq: "", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: null, auto: "", sansCam: 0, mots: "", traits: 0 };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -251,6 +251,8 @@ async function completer(id) {
   r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
   if (!n.r && r.r) n.r = r.r;
+  // Le caractère choisi à la main reste ; celui de l'IA peut être remplacé, jamais vidé.
+  const si = bonCaractere(r.si, n.c); if (a.si?.e !== "moi" && si.length) n.si = { e: "est", m: si };
   if (r.t && !["moi", "dos"].includes(a.fe) && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, fe: r.web ? "web" : "est", fx: r.x });
   // Ce qui a été saisi à la main n'est jamais remplacé.
   if (r.fk && plein(r.fiche.tk)) n.fk = r.fk;
@@ -278,7 +280,7 @@ function ficheAuto(id) {
 }
 
 /** Champs changés sur la fiche, avec leur nom. */
-const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["r", "région", a.r !== b.r], ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["vu", "site du vigneron", b.vg.url !== a.vg.url], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d]].filter(x => x[2]);
+const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["r", "région", a.r !== b.r], ["si", "caractère", String(a.si?.m || "") !== String(b.si?.m || "")], ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["vu", "site du vigneron", b.vg.url !== a.vg.url], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d]].filter(x => x[2]);
 
 // ---------- Actions
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
@@ -356,9 +358,19 @@ const A = {
   autresVite() { E.vite += 3; dessiner(); },
   voisin(d) {
     const [v, id] = route(), n = +d.v; if (v !== "vin") return; const S = X.suite(id), suivant = S[S.indexOf(id) + n]; if (!suivant) return;
-    E.neufs = E.apport = null; E.suppr = E.champ = ""; brouillon = null;
+    E.neufs = E.apport = null; E.suppr = E.champ = E.mots = ""; brouillon = null;
     const changer = () => { history.replaceState(null, "", "#vin-" + suivant); remplace = true; dessiner(); remplace = false; };
     document.startViewTransition ? document.startViewTransition({ update: changer, types: [n > 0 ? "suivant" : "precedent"] }) : changer();
+  },
+  mots(d) { E.mots = E.mots === d.id ? "" : d.id; brouillon = null; dessiner(); },
+  trait(d) { const w = C.vin(d.id); if (!w) return; const L = w.si?.m || []; C.poser([["vins", { ...w, si: { e: "moi", m: L.includes(d.v) ? L.filter(m => m !== d.v) : [...L, d.v] } }]]); dessiner(); },
+  mot(d) { const w = C.vin(d.id); if (!w) return; const L = w.ta || []; C.poser([["vins", { ...w, ta: L.includes(d.v) ? L.filter(m => m !== d.v) : [...L, d.v] }]]); dessiner(); },
+  /** Toute la cave en deux ou trois demandes, au lieu d'une par vin. */
+  async lotTraits() {
+    if (E.traits) return; E.traits = 1; dessiner(); const V = C.vins().filter(sansCaractere), M = {}; let x = null;
+    try { for (let i = 0; i < V.length; i += 40) { const L = V.slice(i, i + 40); (await decrire(L, cle())).forEach((m, k) => { M[L[k].id] = m; }); } } catch (e) { x = e; }
+    E.traits = 0; const P = Object.keys(M).map(C.vin).filter(w => w && !w.si).map(w => ["vins", { ...w, si: { e: "est", m: M[w.id] } }]), n = P.filter(p => bonCaractere(p[1].si.m, p[1].c).length).length, u = P.length ? C.poser(P) : null;
+    if (!saisie()) dessiner(); x ? expliquer(x, () => A.lotTraits()) : dit(n ? `${pl(n, "vin")} décrit${n > 1 ? "s" : ""}. Touche un mot sur une fiche pour voir les vins du même style.` : "L'IA ne connaît pas assez ces vins.", u);
   },
   champ(d) { E.champ = E.champ === d.k ? "" : d.k; brouillon = null; dessiner(); $("#chv")?.focus(); },
   voirCode(d) { $("#ceimg").innerHTML = codeBarres(d.c); $("#cenom").textContent = d.n; $("#ean").showModal(); }, fermerCode() { $("#ean").close(); }, oterCode(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, ean: w.ean.filter(c => c !== d.c) }]]); dessiner(); dit("Code-barres retiré.", u); },
@@ -452,7 +464,7 @@ const A = {
     E.cherche = ""; const b = C.vin(d.id), K = r && b ? apports(a, b) : []; if (r) E.apport = { id: d.id, K: K.map(k => k[0]), panne: r.panne || "" };
     if (!saisie()) dessiner(); if (x) return expliquer(x, () => A.chercher(d)); if (!r) return;
     // Le résultat est à sa place sur la fiche, marqué « nouveau » jusqu'à ce qu'on la quitte.
-    if (route().join("-") === "vin-" + d.id) { if (K[0]?.[0] === "apo" || !K.length) montrer("#apogee"); else montrer("", K[0][0] === "px" ? "Valeur" : "Fiche technique"); }
+    if (route().join("-") === "vin-" + d.id) { if (K[0]?.[0] === "apo" || !K.length) montrer("#apogee"); else if (K[0][0] === "si") montrer(".mots"); else montrer("", K[0][0] === "px" ? "Valeur" : "Fiche technique"); }
     dit(K.length ? `Mis à jour : ${K.map(k => k[1]).join(", ")}.` : "Rien de nouveau pour ce vin.", K.length ? r.annuler : undefined);
   },
   async lot() {
@@ -491,6 +503,7 @@ const F = {
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
   cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); },
   lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
+  mot(f) { const w = C.vin(f.dataset.id), v = $("#motv").value.trim(); if (!w || !v) return; C.poser([["vins", { ...w, ta: [...(w.ta || []), v] }]]); dessiner(); $("#motv")?.focus(); },
   champ(f) {
     const w = C.vin(f.dataset.id), k = f.dataset.k, v = $("#chv").value.trim(); if (!w) return; E.champ = "";
     if (k === "vu") { let x = v && !/^https?:\/\//i.test(v) ? "https://" + v : v.replace(/^http:/i, "https:"); try { if (x && !new URL(x).hostname.includes(".")) throw 0; } catch { E.champ = "vu"; return dit("Cette adresse ne ressemble pas à un site. Exemple : domaine-exemple.fr"); } const u = C.poser([["vins", { ...w, vg: { ...w.vg, url: x } }]]); document.activeElement?.blur(); dessiner(); return dit("Site enregistré.", u); }
@@ -571,7 +584,7 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.champ = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.champ = E.mots = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 addEventListener("online", () => { lireEnAttente(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });
 

@@ -1,4 +1,5 @@
 // Lecture d'étiquette et recherche d'apogée avec l'API Gemini (offre gratuite).
+import { caracteres } from "./donnees.js";
 import { periodeProuvee, prixProuve, anPrix, siteVigneron } from "./relais.js";
 const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
 // Essayés dans l'ordre : si Google retire un modèle ou qu'un quota est atteint, on passe au suivant.
@@ -40,6 +41,9 @@ async function demander(modeles, cle, corps, delai) {
   }
   const x = E.sort((a, b) => UTILE.indexOf(a.message) - UTILE.indexOf(b.message))[0]; x.detail = E.map(e => e.detail).join("\n"); throw x;
 }
+/** Consigne et format du caractère, le même pour toutes les demandes. L'appli ne garde que les mots de la liste. */
+const traits = w => `caractere : de un à trois mots qui décrivent le mieux le style habituel de ce vin, pris seulement dans cette liste : ${caracteres(w.c).join(", ")}. Le plus marquant d'abord. Liste vide si tu ne connais ni ce vin ni son appellation.`;
+const TRAITS = { type: "ARRAY", items: { type: "STRING" } }, mots = L => (Array.isArray(L) ? L : []).slice(0, 6).map(String);
 const s = String, n = x => Number(x) > 0 ? Math.round(Number(x)) : 0, COUL = { rouge: "R", blanc: "B", rose: "P", bulles: "S", doux: "D", orange: "O" };
 
 export async function lireEtiquette(photo, cle) {
@@ -84,12 +88,13 @@ ${L.map((x, i) => `[${i + 1}] ${x.t}\n${x.c}`).join("\n\n")}
 5. appellation, cepages, service (température), carafage : seulement ce que les extraits disent de cette cuvée, sinon vide. N'invente rien. fiche_source : numéro de l'extrait d'où viennent ces informations, 0 si aucune.
 6. pages_utiles : numéros des extraits qui parlent vraiment de ce vin ou de son domaine et qui ont servi, quatre au plus, liste vide sinon.
 7. vigneron : nom du domaine, du château ou de la maison qui fait ce vin. commune : la sienne. degre : le nombre seul. region : région viticole courte (Alsace, Loire, Bordeaux...). Seulement si un extrait ou le nom du vin le dit, sinon vide.
-8. site_source : numéro de l'extrait qui vient du site officiel du vigneron lui-même, 0 sinon. Jamais un marchand, un guide, un annuaire ou un réseau social.` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["trouve", "source", "citation", "de", "a", "explication", "prix", "prix_source", "prix_citation", "prix_millesime", "appellation", "cepages", "service", "carafage", "fiche_source", "pages_utiles", "vigneron", "commune", "degre", "region", "site_source"], properties: { trouve: { type: "BOOLEAN" }, source: { type: I }, citation: { type: T }, de: { type: I }, a: { type: I }, explication: { type: T }, prix: { type: "NUMBER" }, prix_source: { type: I }, prix_citation: { type: T }, prix_millesime: { type: I }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, fiche_source: { type: I }, pages_utiles: { type: "ARRAY", items: { type: I } }, vigneron: { type: T }, commune: { type: T }, degre: { type: T }, region: { type: T }, site_source: { type: I } } } }
+8. site_source : numéro de l'extrait qui vient du site officiel du vigneron lui-même, 0 sinon. Jamais un marchand, un guide, un annuaire ou un réseau social.
+9. ${traits(w)} C'est ton avis, il peut dépasser les extraits.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["trouve", "source", "citation", "de", "a", "explication", "prix", "prix_source", "prix_citation", "prix_millesime", "appellation", "cepages", "service", "carafage", "fiche_source", "pages_utiles", "vigneron", "commune", "degre", "region", "site_source", "caractere"], properties: { trouve: { type: "BOOLEAN" }, source: { type: I }, citation: { type: T }, de: { type: I }, a: { type: I }, explication: { type: T }, prix: { type: "NUMBER" }, prix_source: { type: I }, prix_citation: { type: T }, prix_millesime: { type: I }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, fiche_source: { type: I }, pages_utiles: { type: "ARRAY", items: { type: I } }, vigneron: { type: T }, commune: { type: T }, degre: { type: T }, region: { type: T }, site_source: { type: I }, caractere: TRAITS } } }
   }, 25e3);
   const page = i => L[i - 1] ? { t: L[i - 1].t, u: L[i - 1].u } : null, lus = [...new Set(Array.isArray(d.pages_utiles) ? d.pages_utiles : [])].map(page).filter(Boolean).slice(0, 4);
   let f = n(d.de), t = n(d.a); if (f > t) [f, t] = [t, f]; const ok = f > 1900 && t < 2150 && t >= (w.y || 0), web = ok && periodeProuvee(d, L, w.y), P = prixProuve(d, L) ? L[d.prix_source - 1] : null, S = web ? L[d.source - 1] : null;
-  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: v(d.degre, 20), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, r: v(d.region, 80), f: ok ? f : 0, t: ok ? t : 0, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: page(d.fiche_source), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
+  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: v(d.degre, 20), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, si: mots(d.caractere), r: v(d.region, 80), f: ok ? f : 0, t: ok ? t : 0, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: page(d.fiche_source), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
 }
 
 /** Cherche seulement un prix dans les pages du relais. Sans phrase citée mot pour mot, il n'y a pas de prix. */
@@ -111,11 +116,11 @@ export async function estimer(w, cle) {
   const T = "STRING", I = "INTEGER", v = (x, n) => s(x ?? "").trim().slice(0, n);
   const { d } = await demander(AVIS, cle, {
     contents: [{ parts: [{ text: `Donne ton avis de connaisseur sur ce vin : « ${w.n} », ${w.y ? "millésime " + w.y : "sans millésime"}${w.r ? ", " + w.r : ""}${w.c ? `, ${Object.keys(COUL).find(k => COUL[k] === w.c)}` : ""}.
-de et a : première et dernière année conseillées pour le boire, en raisonnant sur ce vin précis : appellation, cépages, place de la cuvée dans la gamme du domaine, réputation du producteur, qualité du millésime, format. N'applique pas une durée unique à toute une couleur ou une région. 0 si tu ne peux pas te prononcer. explication : une phrase en français qui dit sur quoi repose cette estimation, et si tu connais cette cuvée ou seulement son appellation. appellation, cepages, service (température), carafage : seulement ce dont tu es sûr, sinon vide. vigneron : le domaine, château ou maison, s'il se lit dans le nom du vin. region : région viticole courte (Alsace, Loire, Bordeaux...). N'invente rien.` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["de", "a", "explication", "appellation", "cepages", "service", "carafage", "vigneron", "region"], properties: { de: { type: I }, a: { type: I }, explication: { type: T }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, vigneron: { type: T }, region: { type: T } } } }
+de et a : première et dernière année conseillées pour le boire, en raisonnant sur ce vin précis : appellation, cépages, place de la cuvée dans la gamme du domaine, réputation du producteur, qualité du millésime, format. N'applique pas une durée unique à toute une couleur ou une région. 0 si tu ne peux pas te prononcer. explication : une phrase en français qui dit sur quoi repose cette estimation, et si tu connais cette cuvée ou seulement son appellation. appellation, cepages, service (température), carafage : seulement ce dont tu es sûr, sinon vide. vigneron : le domaine, château ou maison, s'il se lit dans le nom du vin. region : région viticole courte (Alsace, Loire, Bordeaux...). N'invente rien. ${traits(w)}` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["de", "a", "explication", "appellation", "cepages", "service", "carafage", "vigneron", "region", "caractere"], properties: { de: { type: I }, a: { type: I }, explication: { type: T }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, vigneron: { type: T }, region: { type: T }, caractere: TRAITS } } }
   }, 25e3);
   let f = n(d.de), t = n(d.a); if (f > t) [f, t] = [t, f]; const ok = f > 1900 && t < 2150 && t >= (w.y || 0);
-  return { r: v(d.region, 80), fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: "", srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: "", txt: "", url: "" }, sav: [] }, f: ok ? f : 0, t: ok ? t : 0, web: false, src: [], prix: 0, x: v(d.explication, 400) };
+  return { si: mots(d.caractere), r: v(d.region, 80), fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: "", srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: "", txt: "", url: "" }, sav: [] }, f: ok ? f : 0, t: ok ? t : 0, web: false, src: [], prix: 0, x: v(d.explication, 400) };
 }
 
 export async function chercher(w, cle) {
@@ -126,9 +131,10 @@ export async function chercher(w, cle) {
 3. Sa fiche technique : appellation, cépages, degré d'alcool, température de service, carafage.
 4. Le producteur : nom, commune, deux ou trois phrases de présentation, adresse de son site officiel (jamais un marchand).
 5. Deux ou trois choses intéressantes à savoir sur la cuvée, le millésime ou l'appellation, une phrase chacune.
+6. ${traits(w)}
 Laisse vide tout ce que tu ne trouves pas : n'invente ni cépage, ni degré, ni anecdote.
 N'applique pas de règle générale par région. Si aucune page ne donne la période pour cette cuvée, mets "trouve": false et propose une estimation prudente qui tient compte du niveau de la cuvée, ou 0 si tu ne sais pas.
-Réponds seulement avec ce JSON : {"trouve": true ou false, "de": année, "a": année, "prix": nombre ou 0, "explication": "une phrase en français sur l'apogée", "appellation": "", "cepages": "", "degre": "", "service": "", "carafage": "", "vigneron": "", "commune": "", "presentation": "", "site": "https://...", "savoir": ["", ""]}` }] }],
+Réponds seulement avec ce JSON : {"trouve": true ou false, "de": année, "a": année, "prix": nombre ou 0, "explication": "une phrase en français sur l'apogée", "appellation": "", "cepages": "", "degre": "", "service": "", "carafage": "", "vigneron": "", "commune": "", "presentation": "", "site": "https://...", "savoir": ["", ""], "caractere": ["", ""]}` }] }],
     tools: [{ google_search: {} }], generationConfig: { temperature: 0 }
   }, 45e3);
   const src = (g?.groundingChunks || []).map(c => c.web).filter(x => /^https:\/\//.test(x?.uri || "")).slice(0, 4).map(x => ({ t: s(x.title || "source").slice(0, 120), u: x.uri }));
@@ -138,7 +144,19 @@ Réponds seulement avec ce JSON : {"trouve": true ou false, "de": année, "a": a
   const fiche = { tk: { app: v(d.appellation), cep: v(d.cepages), deg: v(d.degre), srv: v(d.service), car: v(d.carafage) }, vg: { nom: v(d.vigneron), com: v(d.commune), txt: v(d.presentation), url: hote(site) && consultes.includes(hote(site)) ? site : "" }, sav: (Array.isArray(d.savoir) ? d.savoir : []).map(v).filter(Boolean) };
   let f = n(d.de), t = n(d.a); if (f > t) [f, t] = [t, f];
   const ok = f > 1900 && t < 2150 && t >= (w.y || 0);
-  return { fiche, f: ok ? f : 0, t: ok ? t : 0, web: d.trouve === true && src.length > 0, src, prix: src.length && Number(d.prix) > 0 && Number(d.prix) < 1e5 ? Number(d.prix) : 0, x: s(d.explication || "").slice(0, 400) };
+  return { fiche, si: mots(d.caractere), f: ok ? f : 0, t: ok ? t : 0, web: d.trouve === true && src.length > 0, src, prix: src.length && Number(d.prix) > 0 && Number(d.prix) < 1e5 ? Number(d.prix) : 0, x: s(d.explication || "").slice(0, 400) };
+}
+
+/** Caractère de plusieurs vins en une seule demande. Renvoie les mots dans l'ordre des vins. */
+export async function decrire(vins, cle) {
+  const { d } = await demander(LECTURE, cle, {
+    contents: [{ parts: [{ text: `Pour chaque vin, donne de un à trois mots qui décrivent le mieux son style habituel, le plus marquant d'abord, pris seulement dans la liste de sa couleur. Liste vide si tu ne connais ni le vin ni son appellation.
+${[...new Set(vins.map(w => w.c))].map(c => `Couleur ${Object.keys(COUL).find(k => COUL[k] === c) || "inconnue"} : ${caracteres(c).join(", ")}.`).join("\n")}
+
+${vins.map((w, i) => `${i + 1}. ${w.n}${w.y ? ", " + w.y : ""}${w.r ? ", " + w.r : ""}, ${Object.keys(COUL).find(k => COUL[k] === w.c) || "couleur inconnue"}`).join("\n")}` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["vins"], properties: { vins: { type: "ARRAY", items: { type: "OBJECT", required: ["numero", "mots"], properties: { numero: { type: "INTEGER" }, mots: TRAITS } } } } } }
+  }, 4e4);
+  const R = vins.map(() => []); for (const x of Array.isArray(d.vins) ? d.vins : []) if (R[x?.numero - 1]) R[x.numero - 1] = mots(x.mots); return R;
 }
 
 /** Trois idées de repas pour finir ce vin à temps. */

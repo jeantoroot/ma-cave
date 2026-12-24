@@ -1,13 +1,14 @@
 // Une fiche de vin à partager, comme une carte. Elle ne contient que les champs choisis ici : jamais de prix, de rangement ni de clé.
+import { bonCaractere } from "./donnees.js";
 import { COUL, bouteille } from "./dessin.js";
 
 const txt = (v, n) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "", an = v => Number.isInteger(v) && v > 1700 && v < 2200 ? v : 0;
 /** Ne garde que les champs connus, à la bonne taille. Sert à l'envoi et à la lecture d'un lien reçu. */
 export function nettoyer(d) {
   const f = an(d.f), t = an(d.t);
-  return { n: txt(d.n, 160), y: an(d.y), c: Object.hasOwn(COUL, d.c) ? d.c : "", r: txt(d.r, 80), cep: txt(d.cep, 120), srv: txt(d.srv, 30), f: f && t >= f ? f : 0, t: f && t >= f ? t : 0, est: d.est ? 1 : 0, acc: (Array.isArray(d.acc) ? d.acc : []).map(x => txt(x, 60)).filter(Boolean).slice(0, 3), m: txt(d.m, 240), e: [1, 2, 3, 4, 5].includes(d.e) ? d.e : 0 };
+  return { n: txt(d.n, 160), y: an(d.y), c: Object.hasOwn(COUL, d.c) ? d.c : "", r: txt(d.r, 80), cep: txt(d.cep, 120), si: bonCaractere(d.si, Object.hasOwn(COUL, d.c) ? d.c : ""), srv: txt(d.srv, 30), f: f && t >= f ? f : 0, t: f && t >= f ? t : 0, est: d.est ? 1 : 0, acc: (Array.isArray(d.acc) ? d.acc : []).map(x => txt(x, 60)).filter(Boolean).slice(0, 3), m: txt(d.m, 240), e: [1, 2, 3, 4, 5].includes(d.e) ? d.e : 0 };
 }
-export const depuis = (w, plats, m, e) => nettoyer({ n: w.n, y: w.y, c: w.c, r: w.tk?.app || w.r, cep: w.tk?.cep, srv: w.tk?.srv, f: w.f, t: w.t, est: !["moi", "dos", "web"].includes(w.fe), acc: plats, m, e });
+export const depuis = (w, plats, m, e) => nettoyer({ n: w.n, y: w.y, c: w.c, r: w.tk?.app || w.r, cep: w.tk?.cep, si: w.si?.m, srv: w.tk?.srv, f: w.f, t: w.t, est: !["moi", "dos", "web"].includes(w.fe), acc: plats, m, e });
 /** Les informations sont dans le lien lui-même, après le # : elles ne passent par aucun serveur. */
 export function coder(d) {
   const court = Object.fromEntries(Object.entries(nettoyer(d)).filter(([, v]) => Array.isArray(v) ? v.length : v));
@@ -17,6 +18,7 @@ export function decoder(s) {
   try { const d = nettoyer(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\./g, "+").replace(/_/g, "/")), c => c.charCodeAt())))); return d.n ? d : null; } catch { return null; }
 }
 export const infos = d => [d.y || "Sans millésime", COUL[d.c][0], d.r].filter((x, i) => x && (i !== 1 || d.c)).join(", ");
+export const style = d => d.si.length ? d.si.map((m, i) => i ? m.toLowerCase() : m).join(", ") : "";
 export const periode = d => d.t ? `À boire ${d.est ? "plutôt " : ""}de ${d.f} à ${d.t}` : "";
 
 let police;
@@ -37,7 +39,7 @@ export async function dessinerCarte(d, photo) {
   const ecrire = (t, taille, poids, coul, max, apres) => { const f = `${poids} ${taille}px ${poids === 700 ? "Gabarito" : "Figtree"}, sans-serif`; for (const l of lignes(t, f, max)) { g.font = f; g.fillStyle = coul; y += taille * 1.18; if (trace) g.fillText(l, x, y, large); } y += apres; };
   // Deux passages : le premier mesure, le second dessine le texte centré à côté de la bouteille.
   const texte = bas => {
-    const petit = d.n.length > 60; ecrire(d.n, petit ? 52 : 64, 700, "#fff", 6, 18); ecrire(infos(d), 38, 500, "#f6d3e0", 2, 26);
+    const petit = d.n.length > 60; ecrire(d.n, petit ? 52 : 64, 700, "#fff", 6, 18); ecrire(infos(d), 38, 500, "#f6d3e0", 2, d.si.length ? 8 : 26); if (d.si.length) ecrire(style(d), 36, 600, "#fff", 2, 26);
     if (d.e) { g.fillStyle = "#dcea5a"; const s = new Path2D("M12 2.5l2.9 6.2 6.7.8-5 4.6 1.4 6.7-6-3.4-6 3.4 1.4-6.7-5-4.6 6.7-.8z"); for (let i = 0; i < 5; i++) { g.save(); g.translate(x - 5 + i * 62, y); g.scale(2.4, 2.4); g.globalAlpha = i < d.e ? 1 : .25; if (trace) g.fill(s); g.restore(); } y += 88; }
     if (d.m) { ecrire(`« ${d.m} »`, 38, 600, "#dcea5a", 6, 26); }
     if (d.t) ecrire(periode(d), 36, 600, "#fff", 2, 22);
