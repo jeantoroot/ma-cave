@@ -42,7 +42,7 @@ function propre(t, id, r) {
     s: r.s ? { d: nb(r.s.d, 1e14) || 1, w: txt(r.s.w, 30), n: Math.min(5, nb(r.s.n)), o: txt(r.s.o, 40), p: txt(r.s.p, 80), c: txt(r.s.c, 600) } : null };
   if (t === "cas") return { id, u, n: txt(r.n, 40), cols: Math.min(14, Math.ceil(nb(r.cols))) || 6, rows: Math.min(20, Math.ceil(nb(r.rows))) || 3,
     mat: ["metal", "plastique", "bois"].includes(r.mat) ? r.mat : "metal", x: nb(r.x, 200), y: nb(r.y, 200) };
-  if (id === "ia") return { id, u, v: txt(r.v, 200) };
+  if (id === "ia" || id === "pk") return { id, u, v: txt(r.v, 200) }; // clés Gemini et sélecteur de fichiers
 }
 
 /** Vérifie un fichier de cave (Drive ou import) avant de l'utiliser. */
@@ -57,7 +57,7 @@ export function lire(texte) {
   return e;
 }
 
-/** Texte du fichier. Sans `prive`, la clé d'IA est retirée. */
+/** Texte du fichier. Sans `prive`, les clés sont retirées. */
 export const ecrire = (e, prive) => JSON.stringify({ app: "ma-cave", ...e, reg: prive ? e.reg : {} });
 
 export function creerCave(etat, surChangement = () => { }) {

@@ -10,7 +10,7 @@ const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La co
 const dire = e => MSG[e?.message] || (e instanceof SyntaxError ? MSG.format : "Quelque chose n'a pas marché. Réessaie.");
 
 // ---------- État
-const E = { humeur: "fete", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null };
+const E = { humeur: "fete", tour: 0, q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -25,6 +25,8 @@ const SY = {
 };
 const pastille = () => { const v = route()[0]; if (["accueil", "vins"].includes(v)) { const p = $(".sync"); if (p) { p.style.setProperty("--k", SY.coul()); p.firstChild.textContent = SY.court(); } } else if (v === "reglages" && !saisie()) dessiner(); };
 const saisie = () => !!document.activeElement?.closest?.("form, input[type=search]");
+// La clé du sélecteur de fichiers suit la cave : chaque appareil connecté peut ainsi inviter.
+function partagerCle() { const k = etat.reg.pk?.v; if (!R.cle && k) garderReglages({ cle: k }); else if (R.cle && !k) C.poser([["reg", { id: "pk", v: R.cle }]]); }
 async function synchro(geste) {
   if (!R.fid) return;
   if (!drive.connecte() && !geste) return pastille();
@@ -32,7 +34,7 @@ async function synchro(geste) {
   try {
     await drive.connexion(); refuse = false;
     await drive.synchroniser(etat, async () => { await local(); if (!saisie() && !E.ajout && !E.cadre) dessiner(); });
-    sy = "";
+    sy = ""; partagerCle();
   } catch (e) {
     if (["reseau", "session"].includes(e.message)) sy = ""; else { sy = "erreur"; SY.err = dire(e); }
     if (["refus", "fenetre"].includes(e.message)) refuse = true;
@@ -174,9 +176,11 @@ const A = {
     for (const id of ids) { if (E.lot !== L) return; L.i++; pastille(); try { if ((await completer(id))?.r.web) web++; } catch (e) { if (e.message !== "ia") { m = dire(e); break; } } if (L.i < L.n) await attendre(7000); }
     if (E.lot !== L) return; E.lot = null; if (!saisie()) dessiner(); dit(`${m} ${web ? pl(web, "apogée") + " avec source." : ""}`);
   }, stopLot() { E.lot = null; dessiner(); },
+  async driveConnexion() { try { if (await drive.retrouver()) { E.rien = false; dessiner(); await synchro("bouton"); aller("accueil"); } else { E.rien = true; if (route()[0] === "reglages") dessiner(); else aller("reglages"); } } catch (e) { dit(dire(e)); } },
+  autreCompte() { drive.deconnecter(); E.rien = false; dessiner(); },
   async driveMien() { try { await drive.ouvrirMaCave(); refuse = false; dessiner(); await synchro("bouton"); } catch (e) { dit(dire(e)); } },
   async driveRejoindre() { try { if (await drive.rejoindre()) { garderReglages({ invite: "" }); await synchro("bouton"); aller("accueil"); } } catch (e) { dit(dire(e)); } },
-  synchro() { refuse = false; synchro("bouton"); }, detacher() { drive.deconnecter(); sy = ""; dessiner(); dit("Déconnecté. La cave reste sur ce téléphone."); }, oublierGoogle() { garderReglages({ cid: "", cle: "" }); dessiner(); },
+  synchro() { refuse = false; synchro("bouton"); }, detacher() { drive.deconnecter(); sy = ""; dessiner(); dit("Déconnecté. La cave reste sur ce téléphone."); },
   async inviter() { if (!navigator.share) return A.copierLien(); try { await navigator.share({ title: "Ma cave", text: "Rejoins notre cave à vin", url: lienInvitation() }); } catch (e) { if (e.name !== "AbortError") dit("L'envoi n'a pas marché. Essaie « Copier le lien »."); } },
   async copierLien() { try { await navigator.clipboard.writeText(lienInvitation()); dit("Lien copié."); } catch { dit("La copie n'a pas marché. Essaie « Envoyer le lien »."); } },
   refuserInvitation() { garderReglages({ invite: "" }); dessiner(); },
@@ -195,7 +199,8 @@ const F = {
   note(f) { const b = etat.bts[f.dataset.id]; C.poser([["bts", { ...b, s: { ...b.s, ...Object.fromEntries(new FormData(f)) } }]]); aller("journal"); },
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, { acc: p.w.acc || [] }), ph: p.ph || "" }, p.q || 1); },
   cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); },
-  google(f) { const d = Object.fromEntries(new FormData(f)), c = d.cid.trim(); if (!/^\d+-\w+\.apps\.googleusercontent\.com$/.test(c)) return dit("L'ID client doit finir par .apps.googleusercontent.com."); garderReglages({ cid: c, cle: d.cle.trim() }); drive.preparer().catch(() => { }); document.activeElement?.blur(); dessiner(); }
+  lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
+  picker(f) { garderReglages({ cle: new FormData(f).get("cle").trim() }); document.activeElement?.blur(); partagerCle(); dessiner(); }
 };
 
 async function importer(fichier) {
@@ -222,8 +227,14 @@ document.addEventListener("pointermove", e => { if (gc && E.cadre) { E.cadre.x =
 document.addEventListener("pointerup", e => { gc = null; if (!gr) return; const [x, y] = ici(e), r = gr.r; gr = null; if (C.casiers().some(o => o.id !== r.id && x < o.x + o.cols && o.x < x + r.cols && y < o.y + o.rows && o.y < y + r.rows)) dit("Il y a déjà un casier ici."); else if (x !== r.x || y !== r.y) C.poser([["cas", { ...r, x, y }]]); dessiner(); });
 document.addEventListener("pointercancel", () => { gc = null; if (gr) { gr = null; dessiner(); } });
 addEventListener("resize", ajuster);
-const lienInvitation = () => location.origin + location.pathname + "#invitation-" + btoa(JSON.stringify({ c: R.cid, k: R.cle, f: R.fid })).replace(/\+/g, ".").replace(/\//g, "_").replace(/=+$/, "");
-function invitation() { const m = location.hash.match(/^#invitation-([\w.-]+)$/); if (!m) return; try { const d = JSON.parse(atob(m[1].replace(/\./g, "+").replace(/_/g, "/"))); if (!R.fid && /^\d+-\w+\.apps\.googleusercontent\.com$/.test(d.c) && /^[\w.-]{10,120}$/.test(d.k) && /^[\w-]{10,120}$/.test(d.f)) garderReglages({ cid: d.c, cle: d.k, invite: d.f }); } catch { } history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); drive.preparer().catch(() => { }); }
+const lienInvitation = () => location.origin + location.pathname + "#invitation-" + btoa(JSON.stringify({ c: drive.idClient(), k: R.cle, f: R.fid })).replace(/\+/g, ".").replace(/\//g, "_").replace(/=+$/, "");
+/** Lit un lien d'invitation, ouvert ou collé. Dit s'il est valable. */
+function accepter(lien) {
+  const m = lien.match(/#invitation-([\w.-]+)/); if (!m) return false;
+  try { const d = JSON.parse(atob(m[1].replace(/\./g, "+").replace(/_/g, "/"))); if (!/^\d+-\w+\.apps\.googleusercontent\.com$/.test(d.c) || !/^[\w.-]{10,120}$/.test(d.k) || !/^[\w-]{10,120}$/.test(d.f)) return false; if (!R.fid) garderReglages({ cid: d.c, cle: d.k, invite: d.f }); } catch { return false; }
+  drive.preparer().catch(() => { }); return true;
+}
+function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
 addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "cave") E.bouge = false, E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null; if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 addEventListener("online", () => { lireEnAttente(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });

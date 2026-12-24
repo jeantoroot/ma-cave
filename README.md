@@ -7,4 +7,4 @@ Appli web installable pour gérer une cave à vin : bouteilles, casiers, apogée
 - Tests : `npm test`.
 - Mise à jour : changer `VERSION` dans `sw.js`, sinon les téléphones gardent l'ancienne version.
 
-Les codes Google (ID client OAuth, clé API) et la clé Gemini se saisissent dans les réglages de l'appli.
+Chacun se connecte simplement avec son compte Google. La clé API du sélecteur de fichiers et la clé Gemini se saisissent une fois dans les réglages, puis restent dans le fichier Drive privé.

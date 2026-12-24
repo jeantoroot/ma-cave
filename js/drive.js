@@ -5,13 +5,16 @@ import { reglages as R, garderReglages } from "./stockage.js";
 
 const API = "https://www.googleapis.com/drive/v3/files", ENVOI = "https://www.googleapis.com/upload/drive/v3/files";
 const PORTEE = "https://www.googleapis.com/auth/drive.file", NOM = "Ma cave à vin.json", CH = "id,headRevisionId,trashed,capabilities(canEdit)";
+// Identifiant public de l'appli auprès de Google : il n'est valable que depuis l'adresse de l'appli et n'a rien de secret.
+const CLIENT = "557775465222-0bms6703enickhr1ulltjinoovg0mb43.apps.googleusercontent.com";
+export const idClient = () => R.cid || CLIENT;
 let jeton = null, client = null, clientPour = "";
 
 const script = src => new Promise((ok, ko) => {
   if (document.querySelector(`script[src="${src}"]`)?.dataset.ok) return ok();
   const s = document.createElement("script"); s.src = src; s.onload = () => { s.dataset.ok = 1; ok(); }; s.onerror = () => { s.remove(); ko(new Error("reseau")); }; document.head.append(s);
 });
-export const preparer = () => R.cid ? script("https://accounts.google.com/gsi/client") : Promise.resolve();
+export const preparer = () => script("https://accounts.google.com/gsi/client");
 export const connecte = () => !!jeton && jeton.fin > Date.now() + 60e3;
 
 /** À appeler depuis un geste : Google ouvre une petite fenêtre. */
@@ -19,8 +22,8 @@ export async function connexion() {
   if (connecte()) return;
   await preparer();
   await new Promise((ok, ko) => {
-    if (!client || clientPour !== R.cid) {
-      client = google.accounts.oauth2.initTokenClient({ client_id: R.cid, scope: PORTEE, callback: () => { } }); clientPour = R.cid;
+    if (!client || clientPour !== idClient()) {
+      client = google.accounts.oauth2.initTokenClient({ client_id: idClient(), scope: PORTEE, callback: () => { } }); clientPour = idClient();
     }
     client.callback = r => {
       if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, PORTEE)) return ko(new Error("refus"));
@@ -52,12 +55,18 @@ async function envoyer(id, texte) {
   return (await appel(s.headers.get("Location"), { method: "PUT", body: corps })).json();
 }
 
-/** Retrouve la cave déjà utilisée par ce compte, sinon la crée. */
-export async function ouvrirMaCave() {
+/** Retrouve la cave de ce compte, à lui ou déjà rejointe. Une cave partagée passe avant les autres. */
+export async function retrouver() {
   await connexion();
   const q = encodeURIComponent(`name='${NOM}' and trashed=false`);
-  const l = await (await appel(`${API}?q=${q}&orderBy=modifiedTime desc&fields=files(id)`)).json();
-  const f = l.files[0] || await (await appel(`${API}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: NOM, mimeType: "application/json" }) })).json();
+  const { files } = await (await appel(`${API}?q=${q}&orderBy=modifiedTime desc&fields=files(id,shared)`)).json();
+  const f = files.find(x => x.shared) || files[0]; if (!f) return false;
+  garderReglages({ fid: f.id, rev: "", sale: 1, invite: "" }); return true;
+}
+/** Retrouve la cave de ce compte, sinon la crée. */
+export async function ouvrirMaCave() {
+  if (await retrouver()) return;
+  const f = await (await appel(`${API}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: NOM, mimeType: "application/json" }) })).json();
   garderReglages({ fid: f.id, rev: "", sale: 1 });
 }
 
@@ -72,7 +81,7 @@ async function choisir() {
   await new Promise((ok, ko) => gapi.load("picker", { callback: ok, onerror: () => ko(new Error("reseau")) }));
   const P = google.picker, vue = new P.DocsView(P.ViewId.DOCS).setMode(P.DocsViewMode.LIST);
   if (R.invite && vue.setFileIds) vue.setFileIds(R.invite); else vue.setQuery("Ma cave à vin");
-  return new Promise(ok => new P.PickerBuilder().addView(vue).setOAuthToken(jeton.v).setDeveloperKey(R.cle).setAppId(R.cid.split("-")[0]).setLocale("fr").setTitle("Choisis « Ma cave à vin »")
+  return new Promise(ok => new P.PickerBuilder().addView(vue).setOAuthToken(jeton.v).setDeveloperKey(R.cle).setAppId(idClient().split("-")[0]).setLocale("fr").setTitle("Choisis « Ma cave à vin »")
     .setCallback(d => { if (d.action === P.Action.PICKED) ok(d.docs[0].id); else if (d.action === P.Action.CANCEL) ok(null); }).build().setVisible(true));
 }
 
