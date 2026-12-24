@@ -1,19 +1,20 @@
 import { creerCave, lire, ecrire, csv, uid, vide, valeur, fusionner, completer as completerFiches } from "./donnees.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I } from "./dessin.js";
-import { ecrans, pl, VERSION, PLATS } from "./ecrans.js";
+import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
 import * as drive from "./drive.js";
-import { lireEtiquette, lireDos, chercher, estimer, idees } from "./ia.js";
+import { lireEtiquette, lireDos, chercher, estimer, synthese, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitLire } from "./reconnaitre.js";
 import { pointer, lieux, bilan, freres } from "./inventaire.js";
 import { suggerer } from "./rangement.js";
 import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
+import { lireRelais, nouveauJeton, script, appeler, pages, PANNES } from "./relais.js";
 import { exemple } from "./exemple.js";
 import { detourer, contourValable } from "./photo.js";
 
 const $ = s => document.querySelector(s), attendre = ms => new Promise(r => setTimeout(r, ms));
-const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", minute: "Trop de demandes en une minute. Réessaie dans un instant.", jour: "La limite gratuite du jour est atteinte. Elle repart demain matin.", indispo: "Google ne propose pas cette fonction avec ta clé.", panne: "L'IA de Google est surchargée. Réessaie dans quelques minutes.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA a répondu, mais sa réponse est illisible. Réessaie." };
+const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", minute: "Trop de demandes en une minute. Réessaie dans un instant.", jour: "La limite gratuite du jour est atteinte. Elle repart demain matin.", indispo: "Google ne propose pas cette fonction avec ta clé.", panne: "L'IA de Google est surchargée. Réessaie dans quelques minutes.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA a répondu, mais sa réponse est illisible. Réessaie." };
 const dire = e => MSG[e?.message] || (e instanceof SyntaxError ? MSG.format : "Quelque chose n'a pas marché. Réessaie.");
 
 /** Prochain minuit en Californie, quand Google remet la limite du jour à zéro. */
@@ -50,7 +51,7 @@ let sy = "", refuse = false;
 const SY = {
   coul: () => !R.fid ? "#a89aa0" : sy === "erreur" ? "#ff8a65" : sy === "cours" || R.sale || !drive.connecte() ? "#ecd766" : "#9ccc3c",
   court: () => !R.fid ? "Local" : sy === "cours" ? "Synchronise" : sy === "erreur" ? "À vérifier" : !drive.connecte() && navigator.onLine ? "Se reconnecter" : R.sale ? "À envoyer" : drive.connecte() ? "À jour" : "En pause",
-  texte: () => !R.fid ? "Pas encore sauvegardée dans Drive" : sy === "cours" ? "Synchronisation en cours" : sy === "erreur" ? SY.err : R.sale ? drive.connecte() || !navigator.onLine ? "Des modifications attendent d'être envoyées" : "Des modifications attendent : touche « Synchroniser » pour te reconnecter" : drive.connecte() ? "À jour dans Google Drive" : "Connexion Google en pause", err: ""
+  texte: () => !R.fid ? "Pas encore sauvegardée dans Drive" : sy === "cours" ? "Synchronisation en cours" : sy === "erreur" ? SY.err : R.sale ? drive.connecte() || !navigator.onLine ? "Des modifications attendent d'être envoyées" : "Des modifications attendent : touche « Synchroniser » pour te reconnecter" : drive.connecte() ? "À jour dans Google Drive" : "Connexion Google en pause", err: ""
 };
 const pastille = () => { const v = route()[0]; if (["accueil", "vins"].includes(v)) { const p = $(".sync"); if (p) { p.style.setProperty("--k", SY.coul()); p.firstChild.textContent = SY.court(); } } else if (v === "reglages" && !saisie()) dessiner(); };
 const saisie = () => !!document.activeElement?.closest?.("form, input[type=search]");
@@ -120,7 +121,7 @@ function montrer(sel, volet) {
 }
 const aller = h => { if (decodeURIComponent(location.hash) === "#" + h) dessiner(); else location.hash = h; };
 function peindre(f) { if (!f.elements.w || !f.elements.o) return; f.querySelectorAll("[data-a=etoile]").forEach(b => (b.classList.toggle("on", +b.dataset.v <= +f.elements.n.value), b.setAttribute("aria-pressed", b.dataset.v === f.elements.n.value))); f.querySelectorAll("[data-a=choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements[b.dataset.n].value)); }
-const noter = f => { if (!["cle", "google"].includes(f.dataset.f)) brouillon = { h: route().join(""), f: f.dataset.f, v: Object.fromEntries(new FormData(f)) }; };
+const noter = f => { if (!["cle", "google", "relais"].includes(f.dataset.f)) brouillon = { h: route().join(""), f: f.dataset.f, v: Object.fromEntries(new FormData(f)) }; };
 let minuteur, defaire = null;
 function dit(m, u) { defaire = u || null; const t = $("#toast"); t.textContent = m; $("#voix").textContent = m; if (u) { const b = document.createElement("button"); b.textContent = "Annuler"; b.dataset.a = "annuler"; t.append(b); } t.hidden = false; clearTimeout(minuteur); minuteur = setTimeout(() => t.hidden = true, u ? 10000 : Math.max(2800, m.length * 65)); }
 
@@ -226,21 +227,22 @@ async function lireEnAttente() {
 
 // ---------- Apogée et prix
 async function completer(id) {
-  const w = C.vin(id); let r;
-  // Recherche en ligne si la clé y a droit. Sinon, on retient le refus un mois et on demande un avis à l'IA.
-  if (!(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
+  const w = C.vin(id), conf = lireRelais(etat.reg.rl?.v); let r, panne = "";
+  // Relais d'abord. Sinon, recherche de Google si la clé y a droit (refus retenu un mois). Sinon, avis de l'IA.
+  if (conf) { let L; try { L = await pages(conf, w); } catch (e) { if (e.message !== "relais") throw e; panne = PANNES[e.relais] || PANNES.panne; } if (L?.length) r = await synthese(w, L, cle()); }
+  else if (!(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
   r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
   if (r.t && !["moi", "dos"].includes(a.fe) && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, fe: r.web ? "web" : "est", fx: r.x });
   // Ce qui a été saisi à la main n'est jamais remplacé.
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
   if (plein(r.fiche.tk) || plein(r.fiche.vg) || r.fiche.sav.length) Object.assign(n, { tk: garde(a.tk, r.fiche.tk), vg: garde(a.vg, r.fiche.vg), sav: a.sav?.length ? a.sav : r.fiche.sav, fo: r.src.length ? "web" : "est" });
-  n.fs = r.src.length ? r.src : a.fs; n.fo ||= "est";
-  if (r.prix) n.px = { v: r.prix, d: Date.now() }; // proposé, jamais ajouté à l'historique sans accord
-  return { r, annuler: C.poser([["vins", n]]) };
+  n.fs = r.src.length && (r.web || !conf) ? r.src : a.fs; if (conf) { n.fo = a.fo === "web" ? "web" : "est"; if (!panne) n.fw = Date.now(); } n.fo ||= "est";
+  if (r.prix) n.px = { v: r.prix, d: Date.now(), s: r.prixSrc?.t || "", u: r.prixSrc?.u || "" }; // proposé, jamais ajouté à l'historique sans accord
+  return { r, panne, annuler: C.poser([["vins", n]]) };
 }
 
 /** Ce qui a changé sur la fiche, en clair. */
-const apports = (a, b) => [(a.f !== b.f || a.t !== b.t) && b.t ? `Apogée : de ${b.f} à ${b.t}${a.t ? ` (avant : ${a.f} à ${a.t})` : ""}` : "", ...Object.entries({ app: "Appellation", cep: "Cépages", deg: "Degré", srv: "Service", car: "Carafage" }).map(([k, l]) => b.tk[k] && b.tk[k] !== a.tk[k] ? `${l} : ${b.tk[k]}` : ""), b.vg.nom && b.vg.nom !== a.vg.nom ? "Vigneron : " + b.vg.nom : "", b.px && b.px.d !== a.px?.d ? `Prix vu : ${b.px.v.toLocaleString("fr-FR")} €, à confirmer dans « Valeur »` : ""].filter(Boolean);
+const apports = (a, b) => [(a.f !== b.f || a.t !== b.t) && b.t ? `Apogée : de ${b.f} à ${b.t}${a.t ? ` (avant : ${a.f} à ${a.t})` : ""}` : "", ...Object.entries({ app: "Appellation", cep: "Cépages", deg: "Degré", srv: "Service", car: "Carafage" }).map(([k, l]) => b.tk[k] && b.tk[k] !== a.tk[k] ? `${l} : ${b.tk[k]}` : ""), b.vg.nom && b.vg.nom !== a.vg.nom ? "Vigneron : " + b.vg.nom : "", b.px && b.px.d !== a.px?.d ? `Prix vu : ${b.px.v.toLocaleString("fr-FR")} €, à confirmer dans « Valeur »` : ""].filter(Boolean);
 
 // ---------- Actions
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
@@ -328,13 +330,11 @@ const A = {
   async finEssai() { await quitterExemple(); aller("accueil"); scrollTo(0, 0); dit("Exemple effacé. À toi."); },
   async installer() { if (!installe) return; const i = installe; installe = null; i.prompt(); await i.userChoice.catch(() => { }); dessiner(); },
   fermerSouci() { $("#souci").close(); }, encoreSouci() { $("#souci").close(); const f = refaire; refaire = null; f?.(); }, souciCle() { $("#souci").close(); aller("reglages"); },
-  // Essai provisoire : ce moteur accepte-t-il les appels d'une page web ? Aucune donnée de la cave n'est envoyée.
-  async testMoteur() {
-    if (E.test === "…") return; E.test = "…"; dessiner(); const u = "https://api.tavily.com/search", o = { method: "POST", signal: AbortSignal.timeout(12e3) };
-    try { const r = await fetch(u, { ...o, headers: { "Content-Type": "application/json", Authorization: "Bearer essai" }, body: '{"query":"essai"}' }); E.test = `OUI : le moteur répond à l'appli (code ${r.status}).`; }
-    catch { try { await fetch(u, { ...o, signal: AbortSignal.timeout(12e3), mode: "no-cors", body: "{}" }); E.test = "NON : le moteur est joignable, mais il refuse les appels d'une page web."; } catch { E.test = "INDÉCIS : le moteur est injoignable. Vérifie le réseau et réessaie."; } }
-    dessiner(); montrer("#test");
+  async copierScript() {
+    if (!R.jeton) garderReglages({ jeton: lireRelais(etat.reg.rl?.v)?.jeton || nouveauJeton() });
+    try { await navigator.clipboard.writeText(script(R.jeton)); dit("Script copié. Colle-le dans Google Apps Script."); } catch { const t = $("#code"); t.hidden = false; t.value = script(R.jeton); t.select(); dit("Copie le texte sélectionné."); }
   },
+  oterRelais() { const u = C.poser([["reg", { id: "rl", v: "" }]]); dessiner(); dit("Recherche en ligne coupée. L'IA donnera des estimations.", u); },
   voirMaj() { E.filtre = "maj"; E.q = ""; aller("vins"); },
   recharger() { location.hash = "accueil"; location.reload(); },
   decor(d) { garderReglages({ deco: d.k }); habiller(d.k); dessiner(); },
@@ -366,7 +366,7 @@ const A = {
     if (E.cadre !== c) return; c.attend = 0; if (!ph) { dessiner(); return dit(m); }
     E.cadre = null; if (c.id === "ajout") Object.assign(E.ajout, { ph, net: ph, brut: E.ajout.brut || E.ajout.ph, pf: true }); else C.poser([["vins", { ...C.vin(c.id), ph, pf: 1, pw: null }]]); history.back();
   },
-  prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: "Prix en ligne, repéré par l'IA" }] }]]); dessiner(); dit("Prix ajouté à l'historique.", u); }, prixNon(d) { C.poser([["vins", { ...C.vin(d.id), px: null }]]); dessiner(); },
+  prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: w.px.s ? "Prix vu sur " + w.px.s.slice(0, 60) : "Prix en ligne, repéré par l'IA", u: w.px.u }] }]]); dessiner(); dit("Prix ajouté à l'historique.", u); }, prixNon(d) { C.poser([["vins", { ...C.vin(d.id), px: null }]]); dessiner(); },
   oterPrix(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, h: w.h.filter((_, i) => i !== +d.v) }]]); dessiner(); dit("Relevé retiré.", u); },
   async caviste(d) {
     const w = C.vin(d.id), T = w.tk || {}, texte = `Bonjour, je cherche ce vin : ${w.n}${w.y ? ", millésime " + w.y : ""}${T.app || w.r ? " (" + (T.app || w.r) + ")" : ""}${w.vg?.nom ? ", domaine : " + w.vg.nom : ""}. Pouvez-vous me l'obtenir, et à quel prix ? Un autre millésime peut convenir.`;
@@ -377,27 +377,27 @@ const A = {
   },
   async chercher(d) {
     if (E.cherche) return; E.cherche = d.id; E.apport = null; dessiner(); let u, x; const a = C.vin(d.id);
-    try { const r = await completer(d.id); u = r?.annuler; const b = C.vin(d.id); if (b) E.apport = { id: d.id, web: r?.r.web, L: apports(a, b), x: r?.r.x || "" }; } catch (e) { x = e; }
+    try { const r = await completer(d.id); u = r?.annuler; const b = C.vin(d.id); if (b) E.apport = { id: d.id, web: r?.r.web, L: apports(a, b), panne: r?.panne || "", x: r?.r.x || "" }; } catch (e) { x = e; }
     E.cherche = ""; if (!saisie()) dessiner(); if (x) return expliquer(x, () => A.chercher(d)); montrer("#apport"); dit("Fiche complétée.", u);
   },
   async lot() {
-    const ids = C.vins().filter(w => !w.todo && !w.fo).map(w => w.id), L = E.lot = { i: 0, n: ids.length }; dessiner(); let m = "Recherche terminée.", web = 0;
-    let x = null, rate = 0;
+    const ids = C.vins().filter(aCompleter(!!lireRelais(etat.reg.rl?.v))).map(w => w.id), L = E.lot = { i: 0, n: ids.length }; dessiner(); let m = "Recherche terminée.", web = 0;
+    let x = null, rate = 0, panneLot = "";
     for (let k = 0; k < ids.length; k++) {
       if (E.lot !== L) return; L.i = k + 1; pastille();
-      try { if ((await completer(ids[k]))?.r.web) web++; }
+      try { const z = await completer(ids[k]); if (z?.r.web) web++; if (z?.panne) panneLot = z.panne; }
       catch (e) { if (e.message === "minute" && rate < 3) { rate++; k--; await attendre(Math.min(90, e.attente || 60) * 1e3); continue; } if (e.message !== "ia") { x = e; break; } }
       rate = 0; if (L.i < L.n) await attendre(7000);
     }
-    if (E.lot !== L) return; E.lot = null; E.maj = ids.filter(i => C.vin(i)?.fo); if (!saisie()) dessiner(); x ? expliquer(x) : dit(web ? `${m} ${pl(web, "apogée")} avec source.` : "Terminé. Les apogées trouvées sont des estimations de l'IA.");
+    if (E.lot !== L) return; E.lot = null; E.maj = ids.filter(i => C.vin(i)?.fo); if (!saisie()) dessiner(); x ? expliquer(x) : dit(panneLot || (web ? `${m} ${pl(web, "apogée")} avec source.` : "Terminé. Les apogées trouvées sont des estimations de l'IA."));
   }, stopLot() { E.lot = null; dessiner(); },
   async driveConnexion() { try { if (R.demo) { await quitterExemple(); dessiner(); } if (await drive.retrouver()) { E.rien = false; dessiner(); await synchro("bouton"); aller("accueil"); } else { E.rien = true; if (route()[0] === "reglages") dessiner(); else aller("reglages"); } } catch (e) { dit(dire(e)); } },
   autreCompte() { drive.deconnecter(); E.rien = false; dessiner(); },
   async driveMien() { try { await quitterExemple(); await drive.ouvrirMaCave(); refuse = false; dessiner(); await synchro("bouton"); } catch (e) { dit(dire(e)); } },
   async driveRejoindre() { try { await quitterExemple(); if (await drive.rejoindre()) { garderReglages({ invite: "" }); await synchro("bouton"); aller("accueil"); } } catch (e) { dit(dire(e)); } },
   synchro() { refuse = false; synchro("bouton"); }, detacher() { drive.deconnecter(); sy = ""; dessiner(); dit("Déconnecté. La cave reste sur ce téléphone."); },
-  async inviter() { if (!navigator.share) return A.copierLien(); try { await navigator.share({ title: "Ma cave", text: "Rejoins notre cave à vin", url: lienInvitation() }); } catch (e) { if (e.name !== "AbortError") dit("L'envoi n'a pas marché. Essaie « Copier le lien »."); } },
-  async copierLien() { try { await navigator.clipboard.writeText(lienInvitation()); dit("Lien copié."); } catch { dit("La copie n'a pas marché. Essaie « Envoyer le lien »."); } },
+  async inviter() { if (!navigator.share) return A.copierLien(); try { await navigator.share({ title: "Ma cave", text: "Rejoins notre cave à vin", url: lienInvitation() }); } catch (e) { if (e.name !== "AbortError") dit("L'envoi n'a pas marché. Essaie « Copier le lien »."); } },
+  async copierLien() { try { await navigator.clipboard.writeText(lienInvitation()); dit("Lien copié."); } catch { dit("La copie n'a pas marché. Essaie « Envoyer le lien »."); } },
   refuserInvitation() { garderReglages({ invite: "" }); dessiner(); },
   oterCle() { const u = C.poser([["reg", { id: "ia", v: "" }]]); dessiner(); dit("Clé retirée.", u); },
   exporter() { telecharger(`ma-cave-${date()}.json`, ecrire(etat), "application/json"); }, exporterCsv() { telecharger(`ma-cave-${date()}.csv`, csv(C), "text/csv;charset=utf-8"); },
@@ -415,6 +415,14 @@ const F = {
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
   cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); },
   lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
+  async relais(f) {
+    const d = new FormData(f), v = `${String(d.get("url")).trim().replace(/[?#].*$/, "")} ${R.jeton || ""}`, conf = lireRelais(v), m = $("#rmsg"), b = f.querySelector(".go");
+    if (!R.jeton) return m.textContent = "Copie d'abord le script avec le bouton de l'étape 2, sur cet appareil.";
+    if (!conf) return m.textContent = "L'adresse doit commencer par https://script.google.com/ et finir par /exec.";
+    b.disabled = true; m.textContent = "Vérification…";
+    try { await appeler(conf, { a: "cle", cle: String(d.get("cle")).trim() }); C.poser([["reg", { id: "rl", v }]]); document.activeElement?.blur(); dessiner(); montrer("#recherche"); dit("Recherche en ligne activée."); }
+    catch (e) { m.textContent = PANNES[e.relais] || PANNES.panne; b.disabled = false; }
+  },
   picker(f) { garderReglages({ cle: new FormData(f).get("cle").trim() }); document.activeElement?.blur(); partagerCle(); dessiner(); }
 };
 

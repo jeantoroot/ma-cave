@@ -1,0 +1,82 @@
+// Relais de recherche : un petit script dans le compte Google de l'utilisateur interroge Tavily,
+// qui refuse les appels d'une page web. Le jeton et l'adresse restent dans le fichier Drive privé,
+// la clé Tavily reste dans les propriétés du script.
+import { norm } from "./donnees.js";
+
+const FORME = /^(https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+)\/s\/[\w-]{20,200}\/exec) ([a-f0-9]{48})$/;
+export const lireRelais = v => { const m = FORME.exec(v || ""); return m && { url: m[1], jeton: m[2] }; };
+export const nouveauJeton = () => [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, "0")).join("");
+
+/** Le script à coller dans Google Apps Script, avec son jeton secret. */
+export const script = jeton => `// Relais de recherche de l'appli « Ma cave ». Ne partage pas ce code : il contient un jeton secret.
+const JETON = "${jeton}";
+const PAR_JOUR = 150;
+
+function doPost(e) {
+  let r;
+  try { r = traiter(JSON.parse(e.postData.contents)); } catch (x) { r = { erreur: "panne" }; }
+  return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() { return ContentService.createTextOutput("Le relais de Ma cave est en place. Copie l'adresse de cette page dans l'appli."); }
+
+function traiter(d) {
+  if (!d || d.j !== JETON) return { erreur: "jeton" };
+  const P = PropertiesService.getScriptProperties();
+  if (d.a === "cle") {
+    const cle = String(d.cle || "").trim();
+    if (!/^tvly-[\\w-]{10,200}$/.test(cle)) return { erreur: "cle" };
+    const r = chercher(["vin de Chinon"], cle);
+    if (!r.erreur) P.setProperty("TAVILY", cle);
+    return r.erreur ? r : { ok: 1 };
+  }
+  const cle = P.getProperty("TAVILY"), nom = String(d.n || "").replace(/["\\s]+/g, " ").trim().slice(0, 160), an = Number(d.y) > 1800 ? " " + Number(d.y) : "";
+  if (!cle) return { erreur: "cle" };
+  if (!nom) return { erreur: "panne" };
+  if (!compter(P)) return { erreur: "jour" };
+  return chercher([nom + an + " apogée garde à boire", nom + an + " prix bouteille euros"], cle);
+}
+
+function compter(P) {
+  const verrou = LockService.getScriptLock(); verrou.waitLock(10000);
+  try {
+    const jour = Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd"), c = (P.getProperty("COMPTE") || "").split(" "), n = c[0] === jour ? Number(c[1]) + 1 : 1;
+    if (n > PAR_JOUR) return false;
+    P.setProperty("COMPTE", jour + " " + n); return true;
+  } finally { verrou.releaseLock(); }
+}
+
+function chercher(questions, cle) {
+  const R = UrlFetchApp.fetchAll(questions.map(q => ({ url: "https://api.tavily.com/search", method: "post", contentType: "application/json", muteHttpExceptions: true, headers: { Authorization: "Bearer " + cle }, payload: JSON.stringify({ query: q, search_depth: "basic", max_results: 6 }) })));
+  const vus = {}, L = [];
+  for (const r of R) {
+    const s = r.getResponseCode();
+    if (s !== 200) return { erreur: s === 401 ? "cle" : s === 429 ? "minute" : s === 432 || s === 433 ? "mois" : "panne", code: s };
+    for (const x of JSON.parse(r.getContentText()).results || []) if (!vus[x.url]) { vus[x.url] = 1; L.push({ t: String(x.title || "").slice(0, 120), u: x.url, c: String(x.content || "").slice(0, 1800) }); }
+  }
+  return { ok: 1, L: L };
+}
+`;
+
+/** Appelle le relais. Sans en-tête particulier, sinon le navigateur demanderait une autorisation que Google ne donne pas. */
+export async function appeler({ url, jeton }, corps) {
+  const ko = (code, detail) => Object.assign(new Error("relais"), { relais: code, detail: "relais : " + detail });
+  let r, d; try { r = await fetch(url, { method: "POST", body: JSON.stringify({ j: jeton, ...corps }), signal: AbortSignal.timeout(3e4) }); } catch (e) { throw ko(e.name === "TimeoutError" ? "panne" : "acces", e.message); }
+  try { d = await r.json(); } catch { throw ko("acces", "réponse inattendue, code " + r.status); }
+  if (!d?.ok) throw ko(d?.erreur || "panne", `${d?.erreur || "sans raison"} ${d?.code || ""}`.trim()); return d;
+}
+/** Pages trouvées pour un vin. Seuls son nom et son millésime partent. */
+export const pages = async (conf, w) => ((await appeler(conf, { a: "vin", n: w.n, y: w.y })).L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 12).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
+
+const plat = s => norm(String(s || "")).replace(/[^a-z0-9€.,]+/g, " ").trim(), nombres = s => (String(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => Number(x.replace(",", ".")));
+/** La citation existe-t-elle vraiment dans la page ? */
+const citee = (x, page) => { const a = plat(x); return a.length >= 8 && !!page && plat(page.c).includes(a); };
+/** Une période n'est « publiée » que si la page citée contient la phrase, et si cette phrase contient les années ou la durée. */
+export function periodeProuvee(d, L, y) {
+  if (d.trouve !== true || !citee(d.citation, L[d.source - 1])) return false; const N = nombres(d.citation);
+  return N.includes(d.de) && N.includes(d.a) || N.includes(d.a) || !!y && N.includes(d.a - y);
+}
+export const prixProuve = (d, L) => d.prix > 0 && d.prix < 1e5 && citee(d.prix_citation, L[d.prix_source - 1]) && nombres(d.prix_citation).includes(d.prix);
+
+/** Ce que l'appli dit quand le relais ne répond pas. L'estimation prend alors la suite. */
+export const PANNES = { acces: "Le relais ne répond pas. Vérifie son adresse, et que l'accès est ouvert à « Tout le monde ».", jeton: "Ce relais ne reconnaît pas l'appli. Recopie le script, puis déploie-le à nouveau.", cle: "La clé Tavily est refusée. Vérifie-la, elle commence par « tvly- ».", minute: "Trop de recherches d'un coup. Réessaie dans une minute.", jour: "Le relais a atteint sa limite du jour. Il repart demain.", mois: "Les recherches gratuites du mois sont épuisées chez Tavily.", panne: "Le moteur de recherche a un problème. Réessaie plus tard." };

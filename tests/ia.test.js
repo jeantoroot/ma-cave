@@ -15,3 +15,7 @@ test("une image du web ne remplace jamais une photo", () => {
   const R = completer(e, { app: "ma-cave", v: 1, etiquettes: 1, vins: { a: x, b: x, inconnu: x } }); assert.equal(R.length, 1); assert.equal(R[0][1].id, "a"); assert.equal(R[0][1].pw.y, 2019);
 });
 test("la cave d'exemple est valide", () => { const e = lire(exemple()); assert.equal(Object.keys(e.vins).length, 12); for (const b of Object.values(e.bts)) assert.ok(e.vins[b.w]); });
+test("les relevés de prix d'un complément s'ajoutent sans doublon", () => {
+  const p = { d: 2e12, v: 20, s: "Site", u: "https://exemple.fr/" }, e = { vins: { a: { id: "a", u: 5, n: "A", acc: [], fs: [], h: [{ d: 1e12, v: 12, s: "Oeni" }] } } }, x = { app: "ma-cave", v: 1, complement: 1, vins: { a: { h: [p] } } };
+  const [[, w]] = completer(e, x); assert.deepEqual(w.h, [{ d: 1e12, v: 12, s: "Oeni" }, p]); e.vins.a = w; assert.equal(completer(e, x).length, 0);
+});

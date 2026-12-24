@@ -101,3 +101,4 @@ button,a,summary,label.btn{touch-action:manipulation}.btn,.chip,.pick,nav .cam i
 .src{display:block}.src dt{color:inherit;font-weight:600;margin-top:12px}.src dd{font-weight:400;color:var(--soft);margin-top:2px}
 .step button{flex:none}
 #souci{width:min(92vw,440px);text-align:left;padding:22px}#souci p{margin-top:10px}#sfaire{font-weight:600}#souci .btn{margin-top:14px}#souci .btn:not(.go){background:#ffffff1f}#souci .btn[hidden]{display:none}#souci details{margin-top:8px}#souci summary{color:#f3a9c6}#sdet{font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;user-select:text}
+.pas{padding-left:22px}.pas>li{margin:14px 0}.pas .btn{margin-top:10px}.pas form{margin-top:12px}.pas textarea{margin-top:10px}
