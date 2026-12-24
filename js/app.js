@@ -5,6 +5,7 @@ import { ecrans, pl } from "./ecrans.js";
 import * as drive from "./drive.js";
 import { lireEtiquette, lireDos, chercher } from "./ia.js";
 import { ressemblances, codes, code13, saitLire } from "./reconnaitre.js";
+import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
 import { detourer, contourValable } from "./photo.js";
 
@@ -227,6 +228,7 @@ const A = {
   zoom(d) { $("#zimg").src = C.vin(d.id).ph; $("#zoom").showModal(); }, fermerZoom() { $("#zoom").close(); },
   main() { const A = E.ajout; E.ajout = A?.p ? { w: neuf(), src: A.src, p: A.p, ph: "" } : { w: neuf() }; if (A?.p) return cadrer(A.p, ""); dernier = ""; dessiner(); },
   quantite(d) { E.ajout.q = Math.max(1, Math.min(60, (E.ajout.q || 1) + +d.v)); $("#qty").textContent = E.ajout.q; }, recadrer() { cadrer(E.ajout.p, "ajout"); },
+  decor(d) { garderReglages({ deco: d.k }); habiller(d.k); dessiner(); },
   codeBarres(d) {
     if (d.pour === "vin") return lecteur(c => { const w = C.vin(d.id); C.poser([["vins", { ...w, ean: [...new Set([...w.ean, c])] }]]); dessiner(); dit("Code-barres retenu."); return true; });
     if (d.pour === "ajout") { garderForm(); return lecteur(c => { if (E.ajout) E.ajout.code = c; dessiner(); dit("Code-barres retenu."); return true; }); }
@@ -346,7 +348,7 @@ document.addEventListener("visibilitychange", async () => { if (document.hidden)
 
 // ---------- Démarrage
 try { const l = await lireLocal(); if (l) fusionner(etat, l); } catch { dit("Le stockage de ce navigateur est bloqué : rien ne sera gardé."); }
-invitation(); E.bouge = route()[0] === "casiers"; dessiner(); drive.preparer().catch(() => { }); lireEnAttente(); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
+habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); drive.preparer().catch(() => { }); lireEnAttente(); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
 // Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
   let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;
@@ -354,5 +356,5 @@ if ("serviceWorker" in navigator) {
   const tenter = () => { if (maj && libre()) location.reload(); };
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { sw = r; }).catch(() => { });
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (connue) { maj = true; tenter(); } connue = true; });
-  setInterval(tenter, 3000); document.addEventListener("visibilitychange", () => { if (document.hidden) tenter(); else sw?.update().catch(() => { }); });
+  setInterval(tenter, 3000); document.addEventListener("visibilitychange", () => { if (document.hidden) tenter(); else habiller(R.deco), sw?.update().catch(() => { }); });
 }
