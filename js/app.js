@@ -4,6 +4,7 @@ import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockag
 import { ic, I, codeBarres } from "./dessin.js";
 import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
 import * as drive from "./drive.js";
+import { aNoter, proposer, maPeriode, reprendre } from "./apres.js";
 import * as copies from "./copies.js";
 import { fondre, profil } from "./profil.js";
 import { lireEtiquette, lireDos, situer, decrire, chercher, estimer, synthese, nommer, prixDansPages, idees } from "./ia.js";
@@ -46,7 +47,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", copies: [], copie: null, auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
+const E = { humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", copies: [], copie: null, propose: null, auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -88,6 +89,9 @@ async function synchro(geste) {
 // L'onglet « Scanner » ouvre directement l'appareil photo, si l'accès a déjà été donné.
 document.addEventListener("click", async e => { if (!e.target.closest("nav .cam") || !saitFilmer()) return; try { if ((await navigator.permissions.query({ name: "camera" })).state !== "granted") return; } catch { return; } await attendre(60); if (route()[0] === "ajout" && !E.ajout) scanner(); });
 document.addEventListener("click", e => { if (R.fid && navigator.onLine && !drive.connecte() && (!refuse || e.target.closest(".sync")) && !e.target.closest("[data-a=synchro],a[target],input[type=file],label.file,label.shot")) { synchro(true); } }, true);
+
+// Toucher l'onglet déjà ouvert remonte en haut. La recherche et les filtres ne bougent pas.
+document.addEventListener("click", e => { const a = e.target.closest("#nav a"); if (!a || a.classList.contains("cam") || a.hash !== "#" + (route().join("-").replace(/-$/, "")) ) return; e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); });
 
 // Réception : tant que l'appli est à l'écran et utilisée, on regarde toutes les 20 s si l'autre appareil a envoyé quelque chose.
 let touche = Date.now(); document.addEventListener("pointerdown", () => { touche = Date.now(); }, true);
@@ -134,7 +138,7 @@ function montrer(sel, volet) {
   const e = $(volet ? "#app details[data-vise]" : sel); if (e) { delete e.dataset.vise; e.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }
 }
 const aller = h => { if (decodeURIComponent(location.hash) === "#" + h) dessiner(); else location.hash = h; };
-function peindre(f) { if (!f.elements.w || !f.elements.o) return; f.querySelectorAll("[data-a=etoile]").forEach(b => (b.classList.toggle("on", +b.dataset.v <= +f.elements.n.value), b.setAttribute("aria-pressed", b.dataset.v === f.elements.n.value))); f.querySelectorAll("[data-a=choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements[b.dataset.n].value)); }
+function peindre(f) { if (!f.elements.w || !f.elements.o) return; f.querySelectorAll("[data-a=etoile]").forEach(b => (b.classList.toggle("on", +b.dataset.v <= +f.elements.n.value), b.setAttribute("aria-pressed", b.dataset.v === f.elements.n.value))); f.querySelectorAll("[data-a=moment]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements.q?.value)); f.querySelectorAll("[data-a=choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements[b.dataset.n].value)); }
 const noter = f => { if (!["cle", "google", "relais"].includes(f.dataset.f)) brouillon = { h: route().join(""), f: f.dataset.f, v: Object.fromEntries(new FormData(f)) }; };
 let minuteur, defaire = null;
 function dit(m, u) { defaire = u || null; const t = $("#toast"); t.textContent = m; $("#voix").textContent = m; if (u) { const b = document.createElement("button"); b.textContent = "Annuler"; b.dataset.a = "annuler"; t.append(b); } t.hidden = false; clearTimeout(minuteur); minuteur = setTimeout(() => t.hidden = true, u ? 10000 : Math.max(2800, m.length * 65)); }
@@ -331,6 +335,7 @@ async function completer(id) {
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
   if (!n.r && r.r) n.r = r.r;
   if ((r.t || r.tw) && !["moi", "dos"].includes(a.fe) && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, tw: r.tw || null, fe: r.web ? "web" : "est", fx: r.x });
+  else if (r.t && r.web && a.fe === "moi" && (r.f !== a.f || r.t !== a.t)) n.po = { f: r.f, t: r.t, e: "web" }; // la sienne reste, la publiée s'affiche à côté
   // Ce qui a été saisi à la main n'est jamais remplacé.
   if (r.fk && plein(r.fiche.tk)) n.fk = r.fk;
   if (plein(r.fiche.tk) || plein(r.fiche.vg) || r.fiche.sav.length) Object.assign(n, { tk: garde(a.tk, r.fiche.tk), vg: garde(a.vg, r.fiche.vg), sav: a.sav?.length ? a.sav : r.fiche.sav, fo: r.src.length ? "web" : "est" });
@@ -411,7 +416,7 @@ const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(
 const lireForm = (f, w = {}) => {
   const d = Object.fromEntries(new FormData(f)); let a = nombre(d.f) || nombre(d.t), b = nombre(d.t) || nombre(d.f); if (a > b) [a, b] = [b, a]; const m = nombre(d.m);
   const y = nombre(d.y), g = approx(w), moi = b && !(a === w.f && b === w.t), entree = /^\d{4}-\d\d$/.test(d.da || "") ? Date.parse(d.da + "-15") : 0, avant = w.tv ? new Date(w.tv.d).toISOString().slice(0, 7) : "";
-  return { ...w, n: d.n.trim(), y, tz: !y && d.tz ? 1 : 0, ...(entree && d.da !== avant ? { tv: { d: entree, s: "moi" } } : d.da === "" && w.tv ? { tv: null } : {}), c: d.c, r: d.r.trim(), b: nombre(d.b), cl: nombre(d.cl) || 75, ...(g ? moi ? { f: a, t: b, tw: null, fe: "moi", fx: "" } : {} : a !== (w.f || 0) || b !== (w.t || 0) ? { f: a, t: b, fe: b ? "moi" : "", fx: "" } : {}), ...(d.deg !== undefined ? { te: d.cep.trim() === w.tk?.cep ? w.te : 0, tk: { app: d.app, cep: d.cep, deg: d.deg, srv: d.srv, car: d.car }, vg: { nom: d.vn, com: d.vc, txt: d.vt, url: d.vu }, sav: d.sav.split("\n").map(x => x.trim()).filter(Boolean) } : d.app !== undefined ? { tk: { ...w.tk, app: d.app, cep: d.cep }, vg: { ...w.vg, nom: d.vn } } : {}), h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] };
+  return { ...w, n: d.n.trim(), y, tz: !y && d.tz ? 1 : 0, ...(entree && d.da !== avant ? { tv: { d: entree, s: "moi" } } : d.da === "" && w.tv ? { tv: null } : {}), c: d.c, r: d.r.trim(), b: nombre(d.b), cl: nombre(d.cl) || 75, ...(g ? moi ? { f: a, t: b, tw: null, fe: "moi", fx: "" } : {} : a !== (w.f || 0) || b !== (w.t || 0) ? b ? (({ f, t, fe, fx, po }) => ({ f, t, fe, fx, po }))(maPeriode(w, a, b)) : { f: a, t: b, fe: "", fx: "" } : {}), ...(d.deg !== undefined ? { te: d.cep.trim() === w.tk?.cep ? w.te : 0, tk: { app: d.app, cep: d.cep, deg: d.deg, srv: d.srv, car: d.car }, vg: { nom: d.vn, com: d.vc, txt: d.vt, url: d.vu }, sav: d.sav.split("\n").map(x => x.trim()).filter(Boolean) } : d.app !== undefined ? { tk: { ...w.tk, app: d.app, cep: d.cep }, vg: { ...w.vg, nom: d.vn } } : {}), h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] };
 };
 const telecharger = (nom, texte, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([texte], { type })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); };
 const date = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
@@ -461,6 +466,20 @@ const A = {
   matiere(d) { C.poser([["cas", { ...nomCasier(C.casier(d.id || route()[1])), mat: d.k }]]); dessiner(); },
   supprCasier(d) { const u = C.poser([["cas", { id: d.id || route()[1], del: 1 }]]); if (route()[0] === "casiers") dessiner(); else aller("cave"); dit("Supprimé. Les bouteilles rangées là sont à ranger.", u); },
   encore(d) { const [b] = bouteilles(d.id, 1); C.poser([b]); ranger([b[1].id]); }, plusSimple() { E.humeur = "simple"; E.tour = 0; aller("accueil"); },
+  /** Un seul geste, sauf s'il y a une raison de réfléchir avant. */
+  ouvre(d) { if (X.prudence(d.id)) return aller("sortie-" + d.id); sortir(d.id, { w: "Bue" }); }, ouvreQuand(d) { sortir(d.id, { w: "Bue" }); },
+  voirLendemain() { montrer("#lendemain"); },
+  pasNoter(d) { const b = etat.bts[d.id]; C.poser([["bts", { ...b, s: { ...b.s, z: 1 } }]]); dessiner(); },
+  moment(d, e) { const f = e.closest("form"), i = f.elements.q; i.value = i.value === d.v ? "" : d.v; peindre(f); noter(f); },
+  accepterPeriode() { const P = E.propose, w = P && C.vin(P.id); E.propose = null; if (!w) return dessiner(); const u = C.poser([["vins", maPeriode(w, P.f, P.t)]]); dessiner(); dit(`Période changée : de ${P.f} à ${P.t}.`, u); }, refuserPeriode() { E.propose = null; dessiner(); },
+  reprendrePeriode(d) { const w = C.vin(d.id); if (!w?.po) return; const u = C.poser([["vins", reprendre(w)]]); dessiner(); dit("Période d'origine reprise.", u); },
+  async prevenir() {
+    if (R.avis) { garderReglages({ avis: 0 }); try { await (await navigator.serviceWorker.ready).periodicSync?.unregister("hier"); } catch { } dessiner(); return dit("Notification du lendemain coupée."); }
+    try {
+      const r = await navigator.serviceWorker.ready; if (!r.periodicSync || !APP.installee()) return dit("Il faut l'appli installée sur l'écran d'accueil d'un téléphone Android, avec Chrome."); if (await Notification.requestPermission() !== "granted") return dit("Les notifications sont refusées pour l'appli. Tu peux les autoriser dans les réglages d'Android.");
+      await r.periodicSync.register("hier", { minInterval: 6 * 36e5 }); garderReglages({ avis: 1 }); dessiner(); dit("C'est activé.");
+    } catch (e) { console.warn("avis", e?.message); dit("Chrome refuse pour l'instant. Il l'accepte quand l'appli est souvent utilisée : réessaie dans quelques jours."); }
+  },
   etoile(d, e) { const f = e.closest("form"), i = f.elements.n; i.value = i.value === d.v ? "" : d.v; peindre(f); noter(f); }, choix(d, e) { const f = e.closest("form"), i = f.elements[d.n]; i.value = i.value === d.v && d.n === "o" ? "" : d.v; peindre(f); noter(f); },
   remettre(d) { const u = C.poser([["bts", { ...etat.bts[d.id], s: null }]]); dessiner(); dit("Bouteille remise en cave.", u); },
   demanderSuppr(d) { E.suppr = d.id; dessiner(); $("#suppr").scrollIntoView({ block: "center" }); }, garderVin() { E.suppr = ""; dessiner(); },
@@ -652,11 +671,8 @@ const F = {
   prix(f) { const d = Object.fromEntries(new FormData(f)), v = nombre(d.v), w = C.vin(f.dataset.id); if (!v) return dit("Indique un prix."); const u = C.poser([["vins", { ...w, h: [...w.h, { d: Date.now(), v, s: d.s.trim() || "Prix vu" }] }]]); document.activeElement?.blur(); dessiner(); dit("Prix noté.", u); },
   casier(f) { C.poser([["cas", nomCasier(C.casier(f.dataset.id))]]); aller("casier-" + f.dataset.id); },
   modifier(f) { const w = C.vin(f.dataset.id); C.poser([["vins", { ...lireForm(f, w), todo: 0 }]]); anChange(w); history.back(); },
-  sortie(f) {
-    const id = f.dataset.id, plan = C.plan(), d = Object.fromEntries(new FormData(f)), k = X.placees(id), b = plan[k.includes(E.ring) ? E.ring : k[0]] || C.enCave(id)[0];
-    const u = C.poser([["bts", { ...b, k: "", s: { ...d, d: Date.now() } }]]); E.ring = ""; aller("journal"); dit("Bouteille sortie de la cave.", u);
-  },
-  note(f) { const b = etat.bts[f.dataset.id]; C.poser([["bts", { ...b, s: { ...b.s, ...Object.fromEntries(new FormData(f)) } }]]); aller("journal"); },
+  sortie(f) { sortir(f.dataset.id, Object.fromEntries(new FormData(f))); },
+  note(f) { const b = etat.bts[f.dataset.id], d = Object.fromEntries(new FormData(f)); C.poser([["bts", { ...b, s: { ...b.s, ...d } }]]); ajusterReste(b, d.q); aller(f.dataset.ici ? "accueil" : "journal"); if (f.dataset.ici) dit("C'est noté."); },
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
   cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); garderReglages({ suiteApres: 0 }); viderSuite(); },
   lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
@@ -684,6 +700,14 @@ const F = {
 
 /** Efface la cave d'exemple. Elle n'est jamais mélangée à une vraie cave. */
 async function quitterExemple() { if (!R.demo) return; clearTimeout(ecriture); for (const t of ["vins", "bts", "cas", "reg"]) for (const id of Object.keys(etat[t])) delete etat[t][id]; garderReglages({ demo: 0, sale: 0, inv: null }); await local(); }
+
+/** Sort une bouteille de la cave : celle que l'on regardait, sinon la première rangée. */
+function sortir(id, d) {
+  const plan = C.plan(), k = X.placees(id), b = plan[k.includes(E.ring) ? E.ring : k[0]] || C.enCave(id)[0]; if (!b) return;
+  const u = C.poser([["bts", { ...b, k: "", s: { ...d, d: Date.now() } }]]); E.ring = ""; ajusterReste(b, d.q); aller("journal"); dit(d.n || d.c || d.w !== "Bue" ? "Bouteille sortie de la cave." : "Sortie de la cave. L'accueil te demandera demain comment elle était.", u);
+}
+/** Trop jeune ou trop tard : propose de corriger la période des bouteilles qui restent, même vin et même millésime. */
+function ajusterReste(b, q) { const w = C.vin(b.w), n = C.enCave(b.w).length, P = n && proposer(w, q); E.propose = P ? { id: w.id, q, n, ...P } : null; }
 
 async function importer(fichier) {
   if (!fichier) return; rendu("Import en cours", ["Lecture du fichier…"], { attend: 1 });
@@ -773,14 +797,14 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.copie = null; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.copie = null; if (v !== "accueil" && v !== "journal") E.propose = null; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 setInterval(() => { if (!document.hidden) enFond(); }, 6e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) enFond(); });
 addEventListener("online", () => { lireEnAttente(); viderSuite(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } await copieDuJour(); synchro(false); });
 
 // ---------- Démarrage
 try { const l = await lireLocal(); if (l) fusionner(etat, l); } catch { dit("Le stockage de ce navigateur est bloqué : rien ne sera gardé."); }
-await copieDuJour(); habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); rechargePendantChoix(); lireEnAttente(); setTimeout(enFond, 3000); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
+await copieDuJour(); if (R.avis) navigator.serviceWorker?.ready.then(r => r.periodicSync?.register("hier", { minInterval: 6 * 36e5 })).catch(() => { }); habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); rechargePendantChoix(); lireEnAttente(); setTimeout(enFond, 3000); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
 // Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
   let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;
