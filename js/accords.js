@@ -42,11 +42,11 @@ export function choisir(texte, vins, an = new Date().getFullYear()) {
     if (w.todo || !w.c) continue; const T = plat([w.n, w.tk?.app, w.tk?.cep, w.r].join(" ")).replace(/ (\d+)(?= )/g, ""), dx = profil(w, an).d, sucree = ["Demi-sec", "Moelleux", "Doux"].includes(dx), sucre = w.c === "B" && (sucree || !dx && contient(T, "gros manseng")), P = F.map(f => sucree && "SP".includes(w.c) ? [FAMILLES.dessert, FAMILLES.apero, FAMILLES.epice].includes(f) ? Math.max(f.p[w.c] || 0, f === FAMILLES.dessert ? 2.6 : 2) : (f.p[w.c] || 0) * .6 : sucre ? f === FAMILLES.chocolat ? 1 : Math.max(f.p.D || 0, (f.p.B || 0) * .5) : f.p[w.c] || 0);
     if (Math.min(...P) <= 0) continue; const base = P.reduce((a, b) => a + b, 0) / P.length; if (base < 1) continue;
     const s = stade(w, an), vieux = s === "past" && an - w.t > (w.c === "R" || w.c === "D" ? 6 : 3), v = valeur(w), cher = v >= 25, plus = F.find(f => contient(T.trim(), f.x)), mien = (w.acc || []).find(a => familles(a).some(k => K.includes(k)));
-    const note = base * 2 + (plus ? 1.6 : 0) + (mien ? 1.6 : 0) + (s === "past" ? vieux ? .3 : 1.8 : s === "ok" ? w.t <= an ? 2.6 : w.t === an + 1 ? 2.2 : 1 : s === "wait" ? -4 : 0) - (cher ? 2.5 : 0);
+    const note = base * 2 + (plus ? 1.6 : 0) + (mien ? 1.6 : 0) + (s === "past" ? vieux ? .3 : 1.8 : s === "ok" ? w.t <= an ? 2.6 : w.t === an + 1 ? 2.2 : 1 : s === "wait" ? -4 : 0) - (cher ? 2.5 : 0) - (w.rv ? 8 : 0);
     const nature = w.c === "R" ? contient(T, LEGER) ? "Un rouge léger" : contient(T, TANNIN) ? "Un rouge charpenté" : "Un rouge" : w.c === "B" ? sucre ? "Un blanc doux" : contient(T, VIF) ? "Un blanc vif" : contient(T, ROND) ? "Un blanc rond" : "Un blanc" : NOMS[w.c];
     const pourquoi = mien ? `Sa fiche le conseille avec : ${mien.charAt(0).toLowerCase() + mien.slice(1)}.` : `${nature} : ${base >= 2.2 ? "très bien" : "possible"} avec ${F.map(f => f.q).join(" et ")}.`;
     const quand = vieux ? "Son apogée est loin : goûte-la avant de servir, et prévois-en une autre." : s === "past" ? "Son apogée est passée : ne la garde plus." : s === "ok" && w.t <= an + 1 && !approx(w) ? `À boire avant la fin de ${w.t}.` : "";
-    const attention = [cher && `Belle bouteille, environ ${Math.round(v)} €.`, s === "wait" && (approx(w) ? "Elle gagnerait à attendre encore." : `Elle serait meilleure à partir de ${w.f}.`)].filter(Boolean).join(" ");
+    const attention = [w.rv && `Réservée : ${w.rv}.`, cher && `Belle bouteille, environ ${Math.round(v)} €.`, s === "wait" && (approx(w) ? "Elle gagnerait à attendre encore." : `Elle serait meilleure à partir de ${w.f}.`)].filter(Boolean).join(" ");
     L.push({ w, note, pourquoi, quand, attention });
   }
   // Un seul millésime par vin : le mieux placé.

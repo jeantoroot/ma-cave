@@ -47,7 +47,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", copies: [], copie: null, propose: null, auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
+const E = { humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", copies: [], copie: null, propose: null, plus: "", auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -107,7 +107,7 @@ const APP = { installee: () => matchMedia("(display-mode: standalone)").matches 
 const X = ecrans(C, E, SY, APP), V = X.V;
 const route = () => { const h = decodeURIComponent(location.hash.slice(1)) || "accueil", i = h.indexOf("-"), v = i < 0 ? h : h.slice(0, i); return Object.hasOwn(V, v) ? [v, i < 0 ? "" : h.slice(i + 1)] : ["accueil", ""]; };
 let dernier = "", brouillon = null;
-const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
+const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", achats: "À racheter", imprimer: "Ma cave à vin", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
 // Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
 const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
 const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3)?.data.replace(/\d+/g, "").trim() || "";
@@ -121,7 +121,7 @@ function dessiner() {
   if (meme) document.querySelectorAll("#app details").forEach(d => { if (ouverts.includes(nomVolet(d))) d.open = true; if (fermes.includes(nomVolet(d))) d.open = false; });
   if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; f.querySelectorAll("input[type=checkbox]").forEach(x => x.checked = x.name in brouillon.v); peindre(f); } }
-  const onglet = { vin: "vins", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
+  const onglet = { vin: "vins", achats: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
@@ -516,6 +516,10 @@ const A = {
   prendreCode() { const x = R.codes?.[E.code]; if (x?.e !== "trouve") return; fermerLecteur(); E.ajout = { w: { ...neuf(), n: x.n, c: x.c }, code: E.code, msg: `Nom trouvé avec le code-barres, d'après ${x.s}. Vérifie-le, puis ajoute l'année.`, lien: x.u }; dernier = ""; aller("ajout"); },
   oterDos(d) { if (!d.id) { garderForm(); E.ajout.w = { ...E.ajout.w, to: "", tp: 0 }; return dessiner(); } const u = C.poser([["vins", { ...C.vin(d.id), to: "", tp: 0 }]]); dessiner(); dit("Photo retirée. Ce qui a été lu reste.", u); },
   mots(d) { E.mots = E.mots === d.id ? "" : d.id; brouillon = null; dessiner(); },
+  plus(d) { E.plus = E.plus === d.id ? "" : d.id; brouillon = null; dessiner(); if (E.plus) montrer("#special"); }, provenance(d, e) { const f = e.closest("form"); f.elements.pq.value = d.v; f.querySelectorAll("[data-a=provenance]").forEach(b => b.setAttribute("aria-pressed", b === e)); noter(f); },
+  oterAchat(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, rp: 0 }]]); dessiner(); dit("Retiré de la liste d'achat.", u); },
+  async partagerAchats() { const o = { title: "Vins à racheter", text: X.texteAchats() }; try { if (navigator.share) { await navigator.share(o); dit("Liste envoyée."); } else { await navigator.clipboard.writeText(o.text); dit("Liste copiée."); } } catch (e) { dit(e.name === "AbortError" ? "Envoi annulé." : "L'envoi n'a pas marché."); } },
+  imprimer() { try { print(); } catch { dit("L'impression n'est pas disponible ici. Essaie depuis un ordinateur."); } },
   noter(d) { E.note = E.note === d.id ? "" : d.id; brouillon = null; dessiner(); $("#noteperso")?.focus(); },
   mot(d) { const w = C.vin(d.id); if (!w) return; const L = w.ta || []; C.poser([["vins", { ...w, ta: L.includes(d.v) ? L.filter(m => m !== d.v) : [...L, d.v] }]]); dessiner(); },
   champ(d) { E.champ = E.champ === d.k ? "" : d.k; brouillon = null; dessiner(); $("#chv")?.focus(); },
@@ -672,10 +676,14 @@ const F = {
   casier(f) { C.poser([["cas", nomCasier(C.casier(f.dataset.id))]]); aller("casier-" + f.dataset.id); },
   modifier(f) { const w = C.vin(f.dataset.id); C.poser([["vins", { ...lireForm(f, w), todo: 0 }]]); anChange(w); history.back(); },
   sortie(f) { sortir(f.dataset.id, Object.fromEntries(new FormData(f))); },
-  note(f) { const b = etat.bts[f.dataset.id], d = Object.fromEntries(new FormData(f)); C.poser([["bts", { ...b, s: { ...b.s, ...d } }]]); ajusterReste(b, d.q); aller(f.dataset.ici ? "accueil" : "journal"); if (f.dataset.ici) dit("C'est noté."); },
+  note(f) { const b = etat.bts[f.dataset.id], d = Object.fromEntries(new FormData(f)); C.poser([["bts", { ...b, s: { ...b.s, ...d } }], ...reprend(b.w, d)]); ajusterReste(b, d.q); aller(f.dataset.ici ? "accueil" : "journal"); if (f.dataset.ici) dit("C'est noté."); },
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
   cle(f) { C.poser([["reg", { id: "ia", v: new FormData(f).get("v").trim() }]]); document.activeElement?.blur(); dessiner(); dit("Clé enregistrée."); lireEnAttente(); garderReglages({ suiteApres: 0 }); viderSuite(); },
   lien(f) { if (!accepter(new FormData(f).get("l"))) return dit("Ce lien n'est pas un lien d'invitation complet."); document.activeElement?.blur(); dessiner(); },
+  special(f) {
+    const w = C.vin(f.dataset.id), d = Object.fromEntries(new FormData(f)); if (!w) return;
+    const u = C.poser([["vins", { ...w, rv: d.rv, rp: d.rp ? 1 : 0, pr: { q: d.pq, v: d.pv } }]]); E.plus = ""; document.activeElement?.blur(); dessiner(); dit("Fiche mise à jour.", u);
+  },
   maNote(f) { const w = C.vin(f.dataset.id); if (!w) return; const no = f.elements.no.value.trim(), u = C.poser([["vins", { ...w, no }]]); E.note = ""; document.activeElement?.blur(); dessiner(); dit(no ? "Note enregistrée." : "Note effacée.", u); },
   mot(f) { const w = C.vin(f.dataset.id), v = $("#motv").value.trim(); if (!w || !v) return; const m = motsConnus(C.vins()).find(x => norm(x) === norm(v)) || v; if (!(w.ta || []).includes(m)) C.poser([["vins", { ...w, ta: [...(w.ta || []), m] }]]); dessiner(); $("#motv")?.focus(); },
   champ(f) {
@@ -704,8 +712,10 @@ async function quitterExemple() { if (!R.demo) return; clearTimeout(ecriture); f
 /** Sort une bouteille de la cave : celle que l'on regardait, sinon la première rangée. */
 function sortir(id, d) {
   const plan = C.plan(), k = X.placees(id), b = plan[k.includes(E.ring) ? E.ring : k[0]] || C.enCave(id)[0]; if (!b) return;
-  const u = C.poser([["bts", { ...b, k: "", s: { ...d, d: Date.now() } }]]); E.ring = ""; ajusterReste(b, d.q); aller("journal"); dit(d.n || d.c || d.w !== "Bue" ? "Bouteille sortie de la cave." : "Sortie de la cave. L'accueil te demandera demain comment elle était.", u);
+  const u = C.poser([["bts", { ...b, k: "", s: { ...d, d: Date.now() } }], ...("q" in d ? reprend(id, d) : [])]); E.ring = ""; ajusterReste(b, d.q); aller("journal"); dit(d.n || d.c || d.w !== "Bue" ? "Bouteille sortie de la cave." : "Sortie de la cave. L'accueil te demandera demain comment elle était.", u);
 }
+/** Case « J'en reprendrais » du formulaire : elle appartient au vin, pas à la bouteille. */
+const reprend = (id, d) => { const w = C.vin(id); return w && !!w.rp !== !!d.rp ? [["vins", { ...w, rp: d.rp ? 1 : 0 }]] : []; };
 /** Trop jeune ou trop tard : propose de corriger la période des bouteilles qui restent, même vin et même millésime. */
 function ajusterReste(b, q) { const w = C.vin(b.w), n = C.enCave(b.w).length, P = n && proposer(w, q); E.propose = P ? { id: w.id, q, n, ...P } : null; }
 
@@ -797,7 +807,7 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.copie = null; if (v !== "accueil" && v !== "journal") E.propose = null; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.copie = null; E.plus = ""; if (v !== "accueil" && v !== "journal") E.propose = null; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 setInterval(() => { if (!document.hidden) enFond(); }, 6e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) enFond(); });
 addEventListener("online", () => { lireEnAttente(); viderSuite(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } await copieDuJour(); synchro(false); });
