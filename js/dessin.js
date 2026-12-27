@@ -4,6 +4,7 @@ export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCo
 export const COUL = { R: ["Rouge", "#a3174a"], B: ["Blanc", "#ecd766"], P: ["Rosé", "#f39ab0"], S: ["Bulles", "#d9b64a"], D: ["Doux ou muté", "#c9761f"], O: ["Orange", "#e59236"], "": ["Couleur à préciser", "#a89aa0"] };
 export const ic = (d, x = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
 export const I = {
+  coeur: '<path d="M12 20.2C5.6 15.9 3.2 12.7 3.2 9.2A4.6 4.6 0 0 1 12 7.4a4.6 4.6 0 0 1 8.8 1.8c0 3.5-2.4 6.7-8.8 11z"/>', medaille: '<circle cx="12" cy="15" r="5.5"/><path d="M9 10L6 3h4l2 5 2-5h4l-3 7M12 12.8v4.4"/>',
   tag: '<path d="M3.5 11.5V4h7.5l9.5 9.5-7.5 7.5z"/><circle cx="8" cy="8.4" r="1.2"/>', compte: '<circle cx="12" cy="8" r="4.2"/><path d="M3.8 20.5c.8-4.3 4-6.4 8.2-6.4s7.4 2.1 8.2 6.4"/>', crayon: '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/>', gauche: '<path d="M15 5l-7 7 7 7"/>', droite: '<path d="M9 5l7 7-7 7"/>',
   home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', wine: '<path d="M10 2h4v6c0 2 3 3 3 6v8H7v-8c0-3 3-4 3-6zM7 15h10"/>', cam: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/>',
   rack: '<path d="M3 3v18M21 3v18M3 11c3 3 6 3 9 0 3 3 6 3 9 0M3 19c3 3 6 3 9 0 3 3 6 3 9 0"/>', book: '<path d="M5 3h14v18H5zM9 8h6M9 12h6"/>',

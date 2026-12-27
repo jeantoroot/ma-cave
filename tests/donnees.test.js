@@ -41,9 +41,9 @@ test("une fiche enregistrée revient identique du fichier", () => {
 });
 
 test("un prix en ligne n'écrase jamais un prix noté", async () => {
-  const { valeur, prixNote, prixEnLigne, sansPrix } = await import("../js/donnees.js"), px = { v: 30, d: 5, s: "Page", u: "https://a.fr/", y: 0 }, w = { n: "A", b: 0, h: [{ d: 1, v: 12, s: "Oeni" }], px, pd: 5 };
+  const { valeur, prixNote, prixEnLigne, prixAncien } = await import("../js/donnees.js"), px = { v: 30, d: 5, s: "Page", u: "https://a.fr/", y: 0 }, w = { n: "A", b: 0, h: [{ d: 1, v: 12, s: "Oeni" }], px, pd: 5 };
   assert.equal(valeur(w), 12); assert.equal(prixNote(w).v, 12); assert.equal(prixEnLigne(w).v, 30); assert.equal(valeur({ ...w, h: [] }), 30); assert.equal(valeur({ ...w, h: [], b: 9 }), 9);
-  assert.equal(sansPrix(w), false); assert.equal(sansPrix({ n: "A", h: [], px: null, pd: Date.now() }), false); assert.equal(sansPrix({ n: "A", h: [], px: null, pd: 0 }), true);
+  assert.equal(prixAncien(w), true); assert.equal(prixAncien({ n: "A", h: [], px: null, pd: Date.now() }), false); assert.equal(prixAncien({ n: "A", h: [], px: null, pd: 0 }), true);
 });
 
 test("une fiche reprend de la cave ce qui est commun, pas ce qui change selon la cuvée", async () => {

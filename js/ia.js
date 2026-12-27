@@ -1,5 +1,6 @@
 // Lecture d'étiquette et recherche d'apogée avec l'API Gemini (offre gratuite).
 import { listes, prouver, duDos } from "./profil.js";
+import { ecrit } from "./doutes.js";
 import { periodeProuvee, prixProuve, anPrix, siteVigneron } from "./relais.js";
 const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
 // Essayés dans l'ordre : si Google retire un modèle ou qu'un quota est atteint, on passe au suivant.
@@ -105,7 +106,7 @@ ${DUREE(w)}
   }, 25e3);
   const page = i => L[i - 1] ? { t: L[i - 1].t, u: L[i - 1].u } : null, lus = [...new Set(Array.isArray(d.pages_utiles) ? d.pages_utiles : [])].map(page).filter(Boolean).slice(0, 4);
   const { f, t, tw } = fenetre(w, d), ok = !!(t || tw), web = ok && periodeProuvee(d, L, w.y), P = prixProuve(d, L) ? L[d.prix_source - 1] : null, S = web ? L[d.source - 1] : null;
-  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: bonDegre(d.degre), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, si: prouver(goutDe(d.gout), L[d.gout_source - 1], w.c), te: d.cepages_habituels === true, r: v(d.region, 80), f, t, tw, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: page(d.fiche_source), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
+  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: bonDegre(d.degre), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, si: prouver(goutDe(d.gout), L[d.gout_source - 1], w.c), te: d.cepages_habituels === true, r: v(d.region, 80), f, t, tw, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: page(d.fiche_source), vu: ecrit({ app: v(d.appellation, 80), cep: d.cepages_habituels === true ? "" : v(d.cepages, 120), deg: bonDegre(d.degre), vn: v(d.vigneron, 100), r: v(d.region, 80) }, L[d.fiche_source - 1], w.y), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
 }
 
 /** Cherche seulement un prix dans les pages du relais. Sans phrase citée mot pour mot, il n'y a pas de prix. */

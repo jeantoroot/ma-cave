@@ -40,6 +40,10 @@ function garde(r) {
   if (!ok) return { f: nb(r.f, 2300), t: nb(r.t, 2300) }; if (y) return { f: 0, t: 0, fe: "", fx: "" };
   const an = d ? new Date(d).getFullYear() : 0; return { tw: G, f: an && an + G[0], t: an && an + G[1] };
 }
+const primesSures = L => (Array.isArray(L) ? L : []).slice(0, 4).map(p => ({ d: txt(p?.d, 40).trim(), s: txt(p?.s, 80).trim(), u: lien(p?.u) })).filter(p => p.d && p.s && p.u);
+const questionsSures = L => (Array.isArray(L) ? L : []).slice(-8).map(q => ({ k: q?.k, v: txt(q?.v, 120).trim(), t: txt(q?.t, 120), u: lien(q?.u), ...(q?.non ? { non: 1 } : {}) })).filter(q => ["app", "cep", "deg", "vn", "r"].includes(q.k) && q.v);
+/** Prix en ligne des recherches précédentes, pour suivre leur évolution. */
+const anciens = L => (Array.isArray(L) ? L : []).slice(-12).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), y: nb(p?.y, 2200) })).filter(p => p.d && p.v);
 /** Remet une fiche dans sa forme exacte : mêmes champs, même ordre, valeurs sûres. */
 function propre(t, id, r) {
   const u = nb(r.u, 1e14) || 1;
@@ -47,11 +51,11 @@ function propre(t, id, r) {
   const g = t === "vins" ? garde(r) : null;
   if (t === "vins") return {
     // tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos (tp : recadrée).
-    // Ces champs, « te » (cépages estimés), « ta » (mots personnels), « sp » (à ne pas réunir avec ses autres millésimes), « si » (goût, voir profil.js), « po » (période d'origine, quand il a noté la sienne), « pr » (offerte par, ou achetée chez), « rp » (à racheter), « rv » (réservée pour) et « no » (note personnelle) se placent avant « n », dans l'ordre inverse de l'alphabet : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
-    id, u, ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(r.tp && imageSure(r.to) ? { tp: 1 } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(r.sp ? { sp: 1 } : {}), ...(r.si ? { si: bonProfil(r.si, r.c) } : {}), ...(txt(r.rv, 60).trim() ? { rv: txt(r.rv, 60).trim() } : {}), ...(r.rp ? { rp: 1 } : {}), ...(txt(r.pr?.v, 60).trim() ? { pr: { q: r.pr.q === "a" ? "a" : "o", v: txt(r.pr.v, 60).trim() } } : {}), ...(nb(r.po?.t, 2300) && r.fe === "moi" ? { po: { f: nb(r.po.f, 2300), t: nb(r.po.t, 2300), e: ["web", "est", "dos"].includes(r.po.e) ? r.po.e : "est" } } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
+    // Ces champs, « te » (cépages estimés), « ta » (mots personnels), « sp » (à ne pas réunir avec ses autres millésimes), « si » (goût, voir profil.js), « rc » (coup de cœur), « qs » (questions en attente ou refusées, voir doutes.js), « po » (période d'origine, quand il a noté la sienne), « or » (médailles et étoiles, voir primes.js) et « od » (date de leur recherche), « pr » (offerte par, ou achetée chez), « rp » (à racheter), « rv » (réservée pour) et « no » (note personnelle) se placent avant « n », dans l'ordre inverse de l'alphabet : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
+    id, u, ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(r.tp && imageSure(r.to) ? { tp: 1 } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(r.sp ? { sp: 1 } : {}), ...(r.si ? { si: bonProfil(r.si, r.c) } : {}), ...(txt(r.rv, 60).trim() ? { rv: txt(r.rv, 60).trim() } : {}), ...(r.rp ? { rp: 1 } : {}), ...(r.rc ? { rc: 1 } : {}), ...(questionsSures(r.qs).length ? { qs: questionsSures(r.qs) } : {}), ...(txt(r.pr?.v, 60).trim() ? { pr: { q: r.pr.q === "a" ? "a" : "o", v: txt(r.pr.v, 60).trim() } } : {}), ...(nb(r.po?.t, 2300) && r.fe === "moi" ? { po: { f: nb(r.po.f, 2300), t: nb(r.po.t, 2300), e: ["web", "est", "dos"].includes(r.po.e) ? r.po.e : "est" } } : {}), ...(primesSures(r.or).length ? { or: primesSures(r.or) } : {}), ...(nb(r.od, 1e14) ? { od: nb(r.od, 1e14) } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
     f: g.f, t: g.t, fe: g.fe ?? (["moi", "web", "est", "dos"].includes(r.fe) ? r.fe : ""), fx: g.fx ?? txt(r.fx, 400),
     fs: (Array.isArray(r.fs) ? r.fs : []).slice(0, 6).map(s => ({ t: txt(s?.t, 120), u: lien(s?.u) })).filter(s => s.u),
-    b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
+    b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200), ...(anciens(r.px.p).length ? { p: anciens(r.px.p) } : {}) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
     acc: (Array.isArray(r.acc) ? r.acc : []).slice(0, 9).map(a => txt(a, 80)),
     tk: fiche(r.tk, { app: 80, cep: 120, deg: 20, srv: 30, car: 80 }), vg: { ...fiche(r.vg, { nom: 100, com: 80, txt: 600 }), url: lien(r.vg?.url) }, sav: (Array.isArray(r.sav) ? r.sav : []).slice(0, 3).map(a => txt(a, 300)).filter(Boolean), fo: ["web", "est"].includes(r.fo) ? r.fo : "", fw: nb(r.fw, 1e14), ...(lien(r.fk?.u) ? { fk: { t: txt(r.fk.t, 120), u: lien(r.fk.u) } } : {}),
     ph: imageSure(r.ph), pf: r.pf ? 1 : 0, pw: r.pw && lien(r.pw.u) ? { t: txt(r.pw.t, 120), u: lien(r.pw.u), y: nb(r.pw.y, 2200) } : null, ean: (Array.isArray(r.ean) ? r.ean : []).map(String).filter(c => /^\d{13}$/.test(c)).slice(0, 6), dos: fiche(r.dos, { cep: 120, deg: 20, srv: 60, gar: 160, txt: 500 }), todo: r.todo ? 1 : 0 };
@@ -118,8 +122,10 @@ export const valeur = w => w.h?.length ? w.h[w.h.length - 1].v : w.b || w.px?.v 
 /** Dernier prix noté par l'utilisateur (ou importé), et dernier prix lu sur une page. */
 export const prixNote = w => (w.h || []).filter(p => !p.u).at(-1) || null;
 export const prixEnLigne = w => w.px?.u ? w.px : (w.h || []).filter(p => p.u).at(-1) || null;
-/** Faut-il chercher ? Une recherche sans résultat n'est pas relancée avant six mois. */
-export const sansPrix = w => !w.todo && !!w.n && !prixEnLigne(w) && !(w.pd > Date.now() - 182 * 864e5);
+/** Prix cherché il y a plus de cinq mois, ou jamais : à mettre à jour une ou deux fois par an. */
+export const prixAncien = w => !w.todo && !!w.n && !(Math.max(w.pd || 0, w.px?.d || 0) > Date.now() - 150 * 864e5);
+/** Un nouveau prix en ligne remplace l'ancien, qui rejoint la petite histoire des prix vus. Le même jour, il le remplace seulement. */
+export const nouveauPrix = (w, p) => { const a = w.px, P = [...(a?.p || []), ...(a?.v && p.d - a.d > 20 * 36e5 ? [{ d: a.d, v: a.v, y: a.y || 0 }] : [])].slice(-12); return { ...p, ...(P.length ? { p: P } : {}) }; };
 export const stade = (w, an = new Date().getFullYear()) => !w.t ? "unk" : w.t < an ? "past" : w.f <= an ? "ok" : "wait";
 /** Période approximative d'un vin sans millésime : on ne montre jamais ses années de calendrier. */
 export const approx = w => !w.y && (!!w.tw || !!w.t && !["moi", "web", "dos"].includes(w.fe));
@@ -138,11 +144,11 @@ export function reunir(vins) {
 
 export const provenance = w => !w.pr ? "" : (w.pr.q === "a" ? "Achetée : " : "Offerte par ") + w.pr.v;
 export function csv(C) {
-  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Douceur", "Corps", "Style", "Arômes", "Mes mots", "Ma note", "Réservée pour", "Provenance", "À racheter", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];
+  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Douceur", "Corps", "Style", "Arômes", "Mes mots", "Ma note", "Réservée pour", "Provenance", "À racheter", "Coup de cœur", "Distinctions", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, w.rv, provenance(w), w.rp ? "oui" : "", w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, w.rv, provenance(w), w.rp ? "oui" : "", w.rc ? "oui" : "", (w.or || []).map(p => p.d + ", " + p.s).join(" ; "), w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }
@@ -159,7 +165,7 @@ export function completer(etat, brut) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
     for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
     if (x.ph && !w.ph) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // image trouvée en ligne : jamais à la place d'une photo
-    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
+    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => q.u === p.u))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
     // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.
     if (x.tk.cep && (!w.tk?.cep || w.te && !x.te)) { n.tk = { ...n.tk, cep: x.tk.cep }; n.te = x.te; }
     const vides = (a, b) => Object.fromEntries(Object.keys(b).map(k => [k, a?.[k] || b[k]])), change = (a, b) => Object.keys(b).some(k => b[k] !== (a?.[k] || "")), tk = vides(n.tk, x.tk), vg = vides(n.vg, x.vg);

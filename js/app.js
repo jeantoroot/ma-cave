@@ -1,4 +1,4 @@
-import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches } from "./donnees.js";
+import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches } from "./donnees.js";
 import { FAMILLES } from "./accords.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I, codeBarres } from "./dessin.js";
@@ -7,6 +7,8 @@ import * as drive from "./drive.js";
 import { aNoter, proposer, maPeriode, reprendre } from "./apres.js";
 import * as copies from "./copies.js";
 import { fondre, profil } from "./profil.js";
+import { primesDans, joindre, aPrimer } from "./primes.js";
+import { questions, enAttente, accepter as corriger, refuser } from "./doutes.js";
 import { lireEtiquette, lireDos, situer, decrire, chercher, estimer, synthese, nommer, prixDansPages, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitFilmer } from "./reconnaitre.js";
 import { pointer, lieux, bilan, freres } from "./inventaire.js";
@@ -210,7 +212,7 @@ async function photoDos(p, id) {
   if (cle() && navigator.onLine) try { d = await lireDos(p.src, cle(), (A ? A.w : C.vin(id))?.c); c ||= code13(d.code); net = await dosNet(p, d.contour); } catch (e) { m = dire(e); expliquer(e, () => photoDos(p, id)); }
   E.dosLit = ""; const w = A ? A.w : C.vin(id); if (!w || A && E.ajout !== A) return;
   const n = { ...w, to: net || entier, tp: net ? 1 : 0, ean: [...new Set([...(w.ean || []), ...(c ? [c] : [])])] };
-  if (d) { n.si = fondre(w.si, d.si, w.c); if (Object.values(d.dos).some(Boolean)) n.dos = d.dos; if (d.acc.length) n.acc = [...new Set([...d.acc, ...(w.acc || [])])].slice(0, 9); if (d.t && !["moi", "web"].includes(w.fe)) Object.assign(n, { f: d.f, t: d.t, tw: null, fe: "dos", fx: "" }); }
+  if (d) { n.si = fondre(w.si, d.si, w.c); if (Object.values(d.dos).some(Boolean)) { n.dos = d.dos; n.qs = questions(n, { cep: d.dos.cep, deg: d.dos.deg }, { t: "Le dos de la bouteille" }); } if (d.acc.length) n.acc = [...new Set([...d.acc, ...(w.acc || [])])].slice(0, 9); if (d.t && !["moi", "web"].includes(w.fe)) Object.assign(n, { f: d.f, t: d.t, tw: null, fe: "dos", fx: "" }); }
   const lu = [net ? "la photo recadrée" : "la photo", c && "code-barres", d && Object.values(d.dos).some(Boolean) && "infos du dos"].filter(Boolean); m ||= "Retenu : " + lu.join(", ") + ".";
   if (!A) { const u = lu.length && C.poser([["vins", n]]); dessiner(); if (d && lu.length) montrer("", "Au dos de la bouteille"); return $("#souci").open ? undefined : dit(m, u || undefined); }
   garderForm(); A.dos = lu.length ? "lu" : ""; A.dosV = net ? { net, entier } : null; A.w = n; if (c) A.code = c; if (d?.t && brouillon && !brouillon.v.t) Object.assign(brouillon.v, { f: n.f, t: n.t }); dessiner(); if (!$("#souci").open) dit(m);
@@ -326,12 +328,13 @@ const enrichir = w => deduire(heriter(w, connus()));
 async function completer(id) {
   // D'abord ce que la cave sait déjà, sans rien demander à personne.
   const u = C.vin(id), w = enrichir(u); if (JSON.stringify(w) !== JSON.stringify(u)) C.poser([["vins", w]]);
-  const conf = lireRelais(etat.reg.rl?.v); let r, panne = "";
+  const conf = lireRelais(etat.reg.rl?.v); let r, panne = "", primes = null;
   // Relais d'abord. Sinon, recherche de Google si la clé y a droit (refus retenu un mois). Sinon, avis de l'IA.
-  if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; panne = PANNES[e.relais] || PANNES.panne; } if (L?.length) r = await synthese(w, L, cle()); }
+  if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; panne = PANNES[e.relais] || PANNES.panne; } if (L) primes = primesDans(w, L); if (L?.length) r = await synthese(w, L.slice(0, 16), cle()); }
   else if (!(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
   r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
-  if (r.si) n.si = fondre(a.si, r.si, n.c || a.c);
+  if (r.si) n.si = fondre(a.si, r.si, n.c || a.c); if (primes) Object.assign(n, { or: joindre(a.or, primes), od: Date.now() });
+  if (r.vu && r.fk) n.qs = questions(a, r.vu, r.fk); // une contradiction devient une question, jamais un remplacement
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
   if (!n.r && r.r) n.r = r.r;
   if ((r.t || r.tw) && !["moi", "dos"].includes(a.fe) && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, tw: r.tw || null, fe: r.web ? "web" : "est", fx: r.x });
@@ -343,7 +346,7 @@ async function completer(id) {
   const cep = r.fiche.tk.cep; if (cep && !r.te && a.te) { n.tk = { ...n.tk, cep }; n.te = 0; } else if (cep && !a.tk.cep) n.te = r.te ? 1 : 0;
   n.fs = r.src.length && (r.web || !conf) ? r.src : r.lus?.length && n.fe === "est" ? r.lus : a.fs; if (conf) { n.fo = a.fo === "web" ? "web" : "est"; if (!panne) n.fw = Date.now(); } n.fo ||= "est";
   // Affiché à part, avec sa page. Les prix notés par l'utilisateur ne bougent pas.
-  if (r.prix && (r.prixSrc || r.src[0])) { const p = r.prixSrc || r.src[0]; n.px = { v: r.prix, d: Date.now(), s: p.t, u: p.u, y: r.prixAn || 0 }; }
+  if (r.prix && (r.prixSrc || r.src[0])) { const p = r.prixSrc || r.src[0]; n.px = nouveauPrix(a, { v: r.prix, d: Date.now(), s: p.t, u: p.u, y: r.prixAn || 0 }); }
   if (conf && !panne) n.pd = Date.now();
   return { r, panne, annuler: C.poser([["vins", n]]) };
 }
@@ -353,7 +356,13 @@ async function chercherPrix(id) {
   const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!conf || !cle() || !w) return null;
   let L; try { L = await pages(conf, w, "prix"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
   const p = L.length ? await prixDansPages(w, L, cle()) : null, a = C.vin(id); if (!a) return null;
-  C.poser([["vins", { ...a, pd: Date.now(), ...(p ? { px: { ...p, d: Date.now() } } : {}) }]]); return { p };
+  C.poser([["vins", { ...a, pd: Date.now(), ...(p ? { px: nouveauPrix(a, { ...p, d: Date.now() }) } : {}) }]]); return { p, avant: prixEnLigne(w) };
+}
+/** Cherche seulement les médailles et étoiles d'un vin, sur les sites des concours et des guides. Sans IA. */
+async function chercherPrimes(id) {
+  const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!conf || !w) return null;
+  let L; try { L = await pages(conf, w, "primes"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
+  const P = primesDans(w, L), a = C.vin(id); if (!a) return null; C.poser([["vins", { ...a, od: Date.now(), or: joindre(a.or, P) }]]); return { p: P.length };
 }
 /** À l'ajout d'un vin, la fiche se remplit en silence : d'abord sans réseau, puis avec l'IA.
     Si l'IA n'est pas disponible, le vin attend dans R.suite et l'appli réessaie d'elle-même. */
@@ -406,12 +415,17 @@ async function redresserCave() {
 const enFond = async () => { await redresserCave(); await viderSuite(); await gouterCave(); };
 
 /** Champs changés sur la fiche, avec leur nom. */
-const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t || String(a.tw || "") !== String(b.tw || "")], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["r", "région", a.r !== b.r], ["gout", "dégustation", JSON.stringify(a.si || "") !== JSON.stringify(b.si || "")], ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["vu", "site du vigneron", b.vg.url !== a.vg.url], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d]].filter(x => x[2]);
+const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t || String(a.tw || "") !== String(b.tw || "")], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["r", "région", a.r !== b.r], ["gout", "dégustation", JSON.stringify(a.si || "") !== JSON.stringify(b.si || "")], ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["vu", "site du vigneron", b.vg.url !== a.vg.url], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d], ["or", "médaille ou étoile", (b.or || []).length > (a.or || []).length]].filter(x => x[2]);
 
 /** L'année change la période : si elle n'est plus connue, l'IA la redonne. */
 function anChange(avant) { const w = C.vin(avant.id); if (w && w.y !== avant.y && !w.t && !w.tw) ficheAuto(w.id, 1); }
 
 // ---------- Actions
+const LOTS = {
+  prix: { choix: prixAncien, faire: id => chercherPrix(id), pause: 5000, bilan: n => n ? `${n} prix à jour.` : "Aucun prix fiable trouvé." },
+  tout: { choix: w => !w.todo && !!w.n && !(w.pd > Date.now() - 864e5), faire: id => chercherPrix(id), pause: 5000, bilan: n => n ? `${n} prix à jour.` : "Aucun prix fiable trouvé." },
+  primes: { choix: aPrimer, faire: id => chercherPrimes(id), pause: 1200, bilan: n => n ? `${pl(n, "vin")} avec une distinction.` : "Aucune distinction prouvée pour ces vins." }
+};
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
 const lireForm = (f, w = {}) => {
   const d = Object.fromEntries(new FormData(f)); let a = nombre(d.f) || nombre(d.t), b = nombre(d.t) || nombre(d.f); if (a > b) [a, b] = [b, a]; const m = nombre(d.m);
@@ -608,21 +622,24 @@ const A = {
   prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: (w.px.y && w.px.y !== w.y ? `Millésime ${w.px.y}, ` : "") + (w.px.s || "page en ligne").slice(0, 60), u: w.px.u }] }]]); dessiner(); dit("Prix ajouté à tes relevés.", u); }, prixNon(d) { const u = C.poser([["vins", { ...C.vin(d.id), px: null, pd: Date.now() }]]); dessiner(); dit("Prix retiré.", u); },
   async prixCherche(d) {
     if (E.prix) return; E.prix = d.id; dessiner(); let z, x; try { z = await chercherPrix(d.id); } catch (e) { x = e; }
-    E.prix = ""; if (!saisie()) dessiner(); if (x) return x.dite ? dit(x.dite) : expliquer(x, () => A.prixCherche(d)); if (z) dit(z.p ? "Prix trouvé en ligne." : "Aucun prix fiable trouvé.");
+    E.prix = ""; if (!saisie()) dessiner(); if (x) return x.dite ? dit(x.dite) : expliquer(x, () => A.prixCherche(d)); if (z) dit(z.p ? z.avant && z.avant.v !== z.p.v ? `Prix à jour : ${z.p.v.toLocaleString("fr-FR")} €, contre ${z.avant.v.toLocaleString("fr-FR")} € avant.` : "Prix trouvé en ligne." : "Aucun prix fiable trouvé.");
   },
   ouvrirRecherche() { aller("reglages"); setTimeout(() => montrer("", cle() ? "Recherche en ligne" : "Lecture des étiquettes et IA"), 150); },
-  /** Les prix qui manquent, un vin après l'autre. Chaque résultat est gardé : reprendre continue là où on s'est arrêté. */
-  async lotPrix() {
-    if (E.lotP || E.lot) return; const ids = C.vins().filter(sansPrix).map(w => w.id), L = E.lotP = { i: 0, n: ids.length, ok: 0 }; dessiner(); let x = null, rate = 0;
+  /** Une recherche pour toute la cave, un vin après l'autre. Chaque résultat est gardé : reprendre continue là où on s'est arrêté. */
+  async lotPrix(d = {}) {
+    if (E.lotP || E.lot) return; const quoi = d.quoi || "prix", M = LOTS[quoi], ids = C.vins().filter(M.choix).map(w => w.id), L = E.lotP = { quoi, i: 0, n: ids.length, ok: 0 }; dessiner(); let x = null, rate = 0;
     for (let k = 0; k < ids.length; k++) {
       if (E.lotP !== L) return; L.i = k + 1; pastille();
-      try { if ((await chercherPrix(ids[k]))?.p) L.ok++; rate = 0; }
+      try { if ((await M.faire(ids[k]))?.p) L.ok++; rate = 0; }
       catch (e) { if ((e.message === "minute" || e.relais === "minute") && rate < 3) { rate++; k--; await attendre(Math.min(90, e.attente || 60) * 1e3); continue; } if (e.message !== "ia") { x = e; break; } }
-      if (L.i < L.n) await attendre(5000);
+      if (L.i < L.n) await attendre(M.pause);
     }
-    if (E.lotP !== L) return; E.lotP = null; if (!saisie()) dessiner(); const bilan = L.ok ? `${pl(L.ok, "prix").replace("prixs", "prix")} en plus.` : "Aucun prix fiable trouvé.";
-    if (x?.dite) dit(`${x.dite} ${bilan} Tu pourras reprendre plus tard.`); else if (x) expliquer(x, () => A.lotPrix()); else dit("Recherche terminée. " + bilan);
+    if (E.lotP !== L) return; E.lotP = null; if (!saisie()) dessiner(); const bilan = M.bilan(L.ok);
+    if (x?.dite) dit(`${x.dite} ${bilan} Tu pourras reprendre plus tard.`); else if (x) expliquer(x, () => A.lotPrix(d)); else dit("Recherche terminée. " + bilan);
   }, stopPrix() { E.lotP = null; dessiner(); },
+  coeur(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, rc: w.rc ? 0 : 1 }]]); dessiner(); $(`[data-a=coeur]`)?.focus(); dit(w.rc ? "Retiré de tes coups de cœur." : "Ajouté à tes coups de cœur.", u); },
+  prendreAvis(d) { const w = C.vin(d.id), q = enAttente(w); if (!q) return; const u = C.poser([["vins", corriger(w, q)]]); dessiner(); dit("Fiche corrigée.", u); },
+  garderMien(d) { const w = C.vin(d.id), q = enAttente(w); if (!q) return; const u = C.poser([["vins", refuser(w, q)]]); dessiner(); dit("Ta fiche ne change pas.", u); },
   oterPrix(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, h: w.h.filter((_, i) => i !== +d.v) }]]); dessiner(); dit("Relevé retiré.", u); },
   carteNote(d) { E.part.e = E.part.e ? 0 : +d.v; dessiner(); },
   async envoyerCarte(d) {

@@ -2,6 +2,7 @@
 // qui refuse les appels d'une page web. Le jeton et l'adresse restent dans le fichier Drive privé,
 // la clé Tavily reste dans les propriétés du script.
 import { norm } from "./donnees.js";
+import { DOMAINES } from "./primes.js";
 
 const FORME = /^(https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+)\/s\/[\w-]{20,200}\/exec) ([a-f0-9]{48})$/;
 export const lireRelais = v => { const m = FORME.exec(v || ""); return m && { url: m[1], jeton: m[2] }; };
@@ -11,6 +12,7 @@ export const nouveauJeton = () => [...crypto.getRandomValues(new Uint8Array(24))
 export const script = jeton => `// Relais de recherche de l'appli « Ma cave ». Ne partage pas ce code : il contient un jeton secret.
 const JETON = "${jeton}";
 const PAR_JOUR = 150;
+const SURS = ${JSON.stringify(DOMAINES)}; // concours et guides acceptés pour les médailles
 
 function doPost(e) {
   let r;
@@ -36,7 +38,9 @@ function traiter(d) {
   if (!compter(P)) return { erreur: "jour" };
   const prix = nom + an + " prix bouteille euros";
   if (d.a === "code") return chercher(['"' + nom + '" vin'], cle);
-  const Q = d.a === "prix" ? [prix] : [nom + an + " apogée garde à boire", prix];
+  const primes = { q: nom + an + " médaille étoile", d: SURS };
+  if (d.a === "primes") return chercher([primes], cle);
+  const Q = d.a === "prix" ? [prix] : [nom + an + " apogée garde à boire", prix, primes];
   if (d.a === "fiche") Q.push(nom + " vigneron domaine site officiel cépages");
   return chercher(Q, cle);
 }
@@ -51,7 +55,7 @@ function compter(P) {
 }
 
 function chercher(questions, cle) {
-  const R = UrlFetchApp.fetchAll(questions.map(q => ({ url: "https://api.tavily.com/search", method: "post", contentType: "application/json", muteHttpExceptions: true, headers: { Authorization: "Bearer " + cle }, payload: JSON.stringify({ query: q, search_depth: "basic", max_results: 6 }) })));
+  const R = UrlFetchApp.fetchAll(questions.map(q => ({ url: "https://api.tavily.com/search", method: "post", contentType: "application/json", muteHttpExceptions: true, headers: { Authorization: "Bearer " + cle }, payload: JSON.stringify(q.q ? { query: q.q, include_domains: q.d, search_depth: "basic", max_results: 6 } : { query: q, search_depth: "basic", max_results: 6 }) })));
   const vus = {}, L = [];
   for (const r of R) {
     const s = r.getResponseCode();
@@ -70,7 +74,7 @@ export async function appeler({ url, jeton }, corps) {
   if (!d?.ok) throw ko(d?.erreur || "panne", `${d?.erreur || "sans raison"} ${d?.code || ""}`.trim()); return d;
 }
 /** Pages trouvées pour un vin. Seuls son nom et son millésime partent. */
-export const pages = async (conf, w, quoi = "vin") => ((await appeler(conf, { a: quoi, n: w.n, y: w.y })).L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 16).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
+export const pages = async (conf, w, quoi = "vin") => ((await appeler(conf, { a: quoi, n: w.n, y: w.y })).L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 24).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
 
 const plat = s => norm(String(s || "")).replace(/[^a-z0-9€.,]+/g, " ").trim(), nombres = s => (String(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => Number(x.replace(",", ".")));
 /** La citation existe-t-elle vraiment dans la page ? */
