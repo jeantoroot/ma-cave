@@ -1,4 +1,4 @@
-import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, completer as completerFiches } from "./donnees.js";
+import { creerCave, lire, ecrire, csv, uid, vide, valeur, sansPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches } from "./donnees.js";
 import { FAMILLES } from "./accords.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I, codeBarres } from "./dessin.js";
@@ -16,7 +16,7 @@ import { deduire } from "./appellations.js";
 import { chercherProduit, avecCode, nomProuve, vague } from "./codes.js";
 import { depuis, coder, dessinerCarte } from "./carte.js";
 import { exemple } from "./exemple.js";
-import { detourer, contourValable } from "./photo.js";
+import { redresser, redresserAncienne, detouree, contourValable } from "./photo.js";
 
 const $ = s => document.querySelector(s), attendre = ms => new Promise(r => setTimeout(r, ms));
 const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", minute: "Trop de demandes en une minute. Réessaie dans un instant.", jour: "La limite gratuite du jour est atteinte. Elle repart demain matin.", indispo: "Google ne propose pas cette fonction avec ta clé.", panne: "L'IA de Google est surchargée. Réessaie dans quelques minutes.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA a répondu, mais sa réponse est illisible. Réessaie." };
@@ -144,7 +144,7 @@ async function decouper(src, x, y, cote, taille = 480) {
   g.fillStyle = "#26382b"; g.fillRect(0, 0, taille, taille); g.imageSmoothingQuality = "high"; g.drawImage(i, x, y, cote, cote, 0, 0, taille, taille); return c.toDataURL("image/jpeg", .8);
 }
 /** Étiquette détourée à partir du contour vu par l'IA ; rien si ce contour n'est pas crédible. */
-async function decoupe(p, contour, max) { const P = contour?.map(([x, y]) => [x * p.w, y * p.h]); try { return contourValable(P, p.w, p.h) ? await detourer(p.src, P, max) : ""; } catch { return ""; } }
+async function decoupe(p, contour, max) { const P = contour?.map(([x, y]) => [x * p.w, y * p.h]); try { return contourValable(P, p.w, p.h) ? await redresser(p.src, P, max) : ""; } catch { return ""; } }
 /** Carré simple : autour de l'étiquette si l'IA l'a située, sinon au centre. */
 function carre(p, contour) {
   const m = Math.min(p.w, p.h), X = contour?.map(q => q[0] * p.w), Y = contour?.map(q => q[1] * p.h), a = contour && [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)];
@@ -374,14 +374,25 @@ async function gouterCave() {
   try {
     for (;;) {
       const V = C.vins().filter(w => !w.si?.x && w.n && w.c && !w.todo && !(R.suite || []).some(x => x.id === w.id)).slice(0, 25); if (!V.length) break;
-      const G = await decrire(V, cle()), P = V.map((v, i) => [C.vin(v.id), G[i]]).filter(([w]) => w && !w.si?.x).map(([w, g]) => ["vins", { ...w, si: fondre(w.si, g || { x: 1 }, w.c) }]); if (!P.length) break;
+      const G = await decrire(V, cle()), P = V.map((v, i) => [C.vin(v.id), G[i]]).filter(([w]) => w && !w.si?.x).map(([w, g]) => ["vins", avecGout(w, fondre(w.si, g || { x: 1 }, w.c))]); if (!P.length) break;
       C.poser(P); faits += P.length; if (!saisie()) dessiner(); await attendre(7000);
     }
     if (faits > 3) dit(`Dégustation complétée pour ${pl(faits, "vin")}.`);
   } catch (e) { console.warn("goût", e.message); garderReglages({ goutApres: Date.now() + ({ minute: 2, reseau: 1, jour: 180, cle: 60 }[e.message] || 30) * 6e4 }); }
   finally { goute = false; }
 }
-const enFond = async () => { await viderSuite(); await gouterCave(); };
+/** Étiquettes gardées bombées avant la 0.26 : redressées une fois, sur l'appareil, sans réseau ni IA. Celle dont la découpe n'est pas nette reste comme elle est. */
+const courbes = new Set(); let droit = false;
+async function redresserCave() {
+  if (droit || enCours || R.demo || R.fid && (!drive.connecte() || R.sale) || saisie()) return; droit = true; const N = new Map();
+  try {
+    for (const w of C.vins()) for (const k of ["ph", "to"]) { const u = w[k]; if (k === "ph" && (!w.pf || w.pw) || !detouree(u) || courbes.has(u)) continue; let x = ""; try { x = await redresserAncienne(u); } catch { } if (!x) { courbes.add(u); continue; } N.set(w.id, { ...N.get(w.id), [k]: [u, x] }); await attendre(20); }
+    // La fiche a pu changer entre-temps : on ne remplace que l'image qui a servi.
+    const P = [...N].map(([id, m]) => { const w = C.vin(id), n = { ...w }; let v = 0; for (const [k, [u, x]] of Object.entries(m)) if (w?.[k] === u) { n[k] = x; v = 1; } return v ? ["vins", n] : null; }).filter(Boolean);
+    if (P.length) { C.poser(P); if (!saisie()) dessiner(); dit(`Étiquettes redressées pour ${pl(P.length, "vin")}.`); }
+  } finally { droit = false; }
+}
+const enFond = async () => { await redresserCave(); await viderSuite(); await gouterCave(); };
 
 /** Champs changés sur la fiche, avec leur nom. */
 const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t || String(a.tw || "") !== String(b.tw || "")], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["r", "région", a.r !== b.r], ["gout", "dégustation", JSON.stringify(a.si || "") !== JSON.stringify(b.si || "")], ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["vu", "site du vigneron", b.vg.url !== a.vg.url], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d]].filter(x => x[2]);
@@ -503,7 +514,7 @@ const A = {
   oterRelais() { const u = C.poser([["reg", { id: "rl", v: "" }]]); dessiner(); dit("Recherche en ligne coupée. L'IA donnera des estimations.", u); },
   critere(d) { E.cr = [{ k: d.k, v: d.v }]; E.filtre = "tous"; E.q = ""; aller("vins"); },
   /** Ajoute ou retire un critère, sans toucher aux autres. */
-  trier(d) { const L = E.cr.filter(x => x.k !== d.k || x.v !== d.v); E.cr = L.length < E.cr.length ? L : [...L, { k: d.k, v: d.v }]; dessiner(); }, toutOter() { E.cr = []; dessiner(); }, panneau() { E.pan = E.pan ? 0 : 1; dessiner(); }, plusPlat() { E.tousPlats = 1; X.liste(); },
+  trier(d) { const L = E.cr.filter(x => x.k !== d.k || x.v !== d.v); E.cr = L.length < E.cr.length ? L : [...L, { k: d.k, v: d.v }]; dessiner(); }, toutOter() { E.cr = []; E.filtre = "tous"; E.q = ""; dessiner(); }, vider(d) { const t = $("#" + d.for); t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); }, panneau() { E.pan = E.pan ? 0 : 1; dessiner(); }, plusPlat() { E.tousPlats = 1; X.liste(); },
   gout(d) { E.gout = E.gout === d.k ? "" : d.k; dessiner(); },
   /** Un mot de goût choisi à la main : il ne sera plus remplacé. */
   choisirGout(d) {
@@ -753,7 +764,7 @@ document.addEventListener("visibilitychange", async () => { if (document.hidden)
 
 // ---------- Démarrage
 try { const l = await lireLocal(); if (l) fusionner(etat, l); } catch { dit("Le stockage de ce navigateur est bloqué : rien ne sera gardé."); }
-habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); rechargePendantChoix(); lireEnAttente(); setTimeout(viderSuite, 3000); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
+habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); rechargePendantChoix(); lireEnAttente(); setTimeout(enFond, 3000); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
 // Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
   let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;

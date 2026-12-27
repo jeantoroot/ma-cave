@@ -21,13 +21,14 @@ export function bonProfil(s, c) {
     const v = MAX[k] ? [...new Set((Array.isArray(s?.[k]) ? s[k] : []).map(x => dans(L[k], x)).filter(Boolean))].slice(0, MAX[k]) : dans(L[k], s?.[k] || "") || "", o = RANG[s?.o?.[k]] ? s.o[k] : "est";
     if (v.length || o === "moi") { R[k] = v; R.o[k] = o; }
   }
+  if (s?.i) R.i = String(s.i).slice(0, 120); // fiche importée, jamais retouchée à la main : voir intacte() dans donnees.js
   if (s?.x) R.x = 1; // l'avis de l'IA a déjà été demandé, même si elle n'a rien su dire
   if (R.o.a === "web" || R.o.m === "web" || R.o.d === "web" || R.o.p === "web") { const u = /^https:\/\//.test(s?.k?.u || "") ? String(s.k.u).slice(0, 2000) : ""; if (u) R.k = { t: String(s.k.t || "").slice(0, 120), u }; }
   return R;
 }
 /** Réunit deux profils : ce qui est plus sûr l'emporte, champ par champ. Un avis ne remplace ni une page, ni le dos, ni ce qui a été choisi. */
 export function fondre(a, b, c) {
-  const x = bonProfil(a, c), y = bonProfil(b, c), R = { ...x, o: { ...x.o } }; for (const k of ["d", "p", "m", "a"]) if (y[k]?.length && (RANG[y.o[k]] >= (RANG[x.o[k]] || 0))) { R[k] = y[k]; R.o[k] = y.o[k]; } if (y.k) R.k = y.k; if (y.x) R.x = 1; return bonProfil(R, c);
+  const x = bonProfil(a, c), y = bonProfil(b, c), R = { ...x, o: { ...x.o } }; for (const k of ["d", "p", "m", "a"]) if (y[k]?.length && (RANG[y.o[k]] >= (RANG[x.o[k]] || 0))) { R[k] = y[k]; R.o[k] = y.o[k]; } if (y.k) R.k = y.k; if (y.x) R.x = 1; R.i = y.i || x.i; return bonProfil(R, c);
 }
 /** Un mot n'est « trouvé en ligne » que s'il se lit vraiment dans la page. Le reste redevient un avis. */
 export function prouver(s, page, c) {

@@ -146,12 +146,17 @@ export function csv(C) {
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }
 
+const base = w => [w.y, w.c, w.r].join("|");
+/** Goût ajouté tout seul à une fiche. Si elle venait d'un import et n'avait jamais été retouchée, on le retient : un import plus complet pourra encore la corriger. */
+export const avecGout = (w, si) => ({ ...w, si: w.u === 1 ? { ...si, i: base(w) } : si });
+const intacte = w => w.u === 1 || !!w.si?.i && w.si.i === base(w);
+
 /** Complète des fiches existantes sans écraser ce qui a été saisi ou trouvé en ligne. Renvoie les fiches à enregistrer. */
 export function completer(etat, brut) {
   const d = lire({ ...brut, reg: {}, bts: {}, cas: {} }), R = [];
   for (const x of Object.values(d.vins)) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
-    for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || w.u === 1 && k !== "b")) n[k] = x[k]; // u = 1 : fiche importée, jamais retouchée
+    for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
     if (x.ph && !w.ph) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // image trouvée en ligne : jamais à la place d'une photo
     if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
     // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.

@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict";
 import { bonProfil, fondre, prouver, depuisTexte, duDos, profil, motsProfil } from "../js/profil.js";
-import { bonDegre, bonneAnnee } from "../js/ia.js"; import { lire, creerCave, completer, csv, repond, valeursDe } from "../js/donnees.js"; import { choisir } from "../js/accords.js";
+import { bonDegre, bonneAnnee } from "../js/ia.js"; import { avecGout, lire, creerCave, completer, csv, repond, valeursDe } from "../js/donnees.js"; import { choisir } from "../js/accords.js";
 const V = (o = {}) => Object.values(lire({ app: "ma-cave", v: 1, vins: { a: { n: "Clos A", c: "R", y: 2020, ...o } } }).vins)[0];
 test("seuls les mots des listes sont gardés", () => {
   const p = bonProfil({ d: "sec", p: "énorme", m: ["Boisé", "Magique", "Miellé"], a: ["Fruits rouges", "Goudron"], o: { m: "web" } }, "R"); assert.equal(p.d, "Sec"); assert.equal(p.p, undefined); assert.deepEqual(p.m, ["Boisé"]); assert.deepEqual(p.a, ["Fruits rouges"]); assert.equal(p.o.a, "est");
@@ -35,3 +35,7 @@ test("un blanc doux va au dessert, pas un blanc sec", () => {
   assert.equal(choisir("tarte aux pommes", [{ ...V({ n: "Moel", c: "B", si: { d: "Moelleux" } }), b: 9 }], 2026).L[0].w.n, "Moel");
 });
 test("degré et millésime impossibles : écartés", () => { assert.equal(bonDegre("13,5 % vol"), "13,5"); assert.equal(bonDegre("75"), ""); assert.equal(bonDegre(""), ""); assert.equal(bonneAnnee(2090), 0); assert.equal(bonneAnnee(2019), 2019); });
+test("le goût ajouté tout seul n'empêche pas un import plus complet de corriger la fiche", () => {
+  const v = V({ r: "Languedoc", u: 1 }), w = V({ ...avecGout({ ...v, u: 1 }, { d: "Sec", x: 1, o: {} }), u: 9 }), x = { app: "ma-cave", v: 1, complement: 1, vins: { a: { r: "Roussillon" } } };
+  assert.equal(completer({ vins: { a: w } }, x)[0][1].r, "Roussillon"); assert.equal(completer({ vins: { a: { ...w, r: "Corbières" } } }, x).length, 0);
+});

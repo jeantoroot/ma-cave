@@ -14,16 +14,72 @@ export function contourValable(P, w, h) {
   return [[hg, hm, hd], [bg, bm, bd]].every(([a, m, b]) => { const d = ecart(a, b), x = b[0] - a[0], y = b[1] - a[1], t = ((m[0] - a[0]) * x + (m[1] - a[1]) * y) / d / d, e = Math.abs((m[0] - a[0]) * y - (m[1] - a[1]) * x) / d; return t > .3 && t < .7 && e < haut * .3; });
 }
 
-/** Découpe l'étiquette le long de ses bords, remise d'aplomb si la photo penche. Son arrondi est gardé. */
-export async function detourer(src, P, max = 520) {
-  const i = await image(src), [hg, hm, hd, bd, bm, bg] = P, a = Math.atan2(hd[1] - hg[1] + bd[1] - bg[1], hd[0] - hg[0] + bd[0] - bg[0]), co = Math.cos(-a), si = Math.sin(-a);
-  const Q = P.map(([x, y]) => [x * co - y * si, x * si + y * co]), x0 = Math.min(...Q.map(p => p[0])), y0 = Math.min(...Q.map(p => p[1])), L = Math.max(...Q.map(p => p[0])) - x0, H = Math.max(...Q.map(p => p[1])) - y0, k = Math.min(1.5, max / Math.max(L, H));
-  const c = toile(Math.round(L * k), Math.round(H * k)), g = c.getContext("2d", { willReadFrequently: true }), T = Q.map(([x, y]) => [(x - x0) * k, (y - y0) * k]), pli = (p, m, q) => [2 * m[0] - (p[0] + q[0]) / 2, 2 * m[1] - (p[1] + q[1]) / 2];
-  g.beginPath(); g.moveTo(...T[0]); g.quadraticCurveTo(...pli(T[0], T[1], T[2]), ...T[2]); g.lineTo(...T[3]); g.quadraticCurveTo(...pli(T[3], T[4], T[5]), ...T[5]); g.closePath(); g.clip();
-  g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); g.rotate(-a); g.imageSmoothingQuality = "high"; g.drawImage(i, 0, 0);
-  const D = g.getImageData(0, 0, c.width, c.height); eclairer(D); g.reset(); g.putImageData(D, 0, 0);
-  const u = c.toDataURL("image/webp", .85); if (u.startsWith("data:image/webp")) return u;
-  g.globalCompositeOperation = "destination-over"; g.fillStyle = "#26382b"; g.fillRect(0, 0, c.width, c.height); return c.toDataURL("image/jpeg", .82);
+const pli = (p, m, q) => [2 * m[0] - (p[0] + q[0]) / 2, 2 * m[1] - (p[1] + q[1]) / 2], sur = (a, m, b, t) => { const c = pli(a, m, b), u = 1 - t; return [0, 1].map(k => u * u * a[k] + 2 * u * t * c[k] + t * t * b[k]); };
+
+/** Meilleure courbe de degré n (1 ou 2) à travers des points [t, écart, force], sans se laisser tirer par les points faux. Rien si trop peu s'accordent. */
+function ajuster(L, n, tol) {
+  const val = (c, t) => c.reduce((s, x, k) => s + x * t ** k, 0), N = L.length; let R = null, force = 0;
+  const essai = c => { const I = L.filter(p => Math.abs(val(c, p[0]) - p[1]) < tol), f = I.reduce((s, p) => s + p[2], 0); if (f > force) { force = f; R = { c, I }; } };
+  const par = Q => { // interpolation de Lagrange, en coefficients
+    const c = Array(n + 1).fill(0); Q.forEach((q, i) => { let P = [1], d = 1; Q.forEach((r, j) => { if (j === i) return; P = [...P, 0].map((_, k) => (P[k - 1] ?? 0) - r[0] * (P[k] ?? 0)); d *= q[0] - r[0]; }); P.forEach((x, k) => c[k] += x * q[1] / d); }); return c; };
+  for (let a = 0; a < N; a++) for (let b = a + 3; b < N; b += 2) if (n === 1) essai(par([L[a], L[b]])); else for (let c = b + 3; c < N; c += 2) essai(par([L[a], L[b], L[c]]));
+  if (!R || R.I.length < N * .5) return null;
+  // Moindres carrés sur les points d'accord.
+  const M = Array.from({ length: n + 1 }, (_, i) => [...Array.from({ length: n + 1 }, (_, j) => R.I.reduce((s, p) => s + p[0] ** (i + j), 0)), R.I.reduce((s, p) => s + p[1] * p[0] ** i, 0)]);
+  for (let i = 0; i <= n; i++) { if (Math.abs(M[i][i]) < 1e-9) return null; for (let r = 0; r <= n; r++) if (r !== i) { const f = M[r][i] / M[i][i]; for (let k = i; k <= n + 1; k++) M[r][k] -= f * M[i][k]; } }
+  const c = M.map((r, i) => r[n + 1] / r[i]); return t => val(c, t);
+}
+
+/** Le contour vu par l'IA est juste à quelques pour cent près. On cherche tout près le vrai bord du papier, côté par côté : là où la couleur change d'un coup, le long d'une ligne régulière. Un côté sans bord net reste où il était. */
+export function affiner(D, P) {
+  const { data: d, width: w, height: h } = D, [hg, hm, hd, bd, bm, bg] = P, ht = (ecart(hg, bg) + ecart(hd, bd)) / 2, lg = (ecart(hg, hd) + ecart(bg, bd)) / 2, N = 28;
+  const vers = (a, b) => { const l = ecart(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, e = Math.max(2, Math.round(Math.min(ht, lg) * .012));
+  const cote = (point, dir, porte, n) => {
+    const V = [[], []]; for (let i = 0; i < N; i++) { // V : papier plus clair, ou plus foncé, que ce qui l'entoure. Un même bord garde le même sens.
+      const t = (i + .5) / N, p = point(t), [dx, dy] = dir(t), S = []; // couleurs le long de la perpendiculaire, de l'extérieur vers l'intérieur
+      for (let o = -porte - e; o <= porte + e; o++) { const x = Math.round(p[0] + dx * o), y = Math.round(p[1] + dy * o), q = (entre(y, 0, h - 1) * w + entre(x, 0, w - 1)) * 4; S.push([d[q], d[q + 1], d[q + 2]]); }
+      const mieux = [0, 0], ou = [0, 0]; for (let k = e; k < S.length - e; k++) { let f = 0, z = 0; for (let c = 0; c < 3; c++) { let a = 0, b = 0; for (let j = 1; j <= e; j++) { a += S[k - j][c]; b += S[k + j - 1][c]; } f += Math.abs(a - b) / e; z += b - a; } const o = k - e - porte; f *= Math.exp(-((o / porte) ** 2) * .6); const n = z > 0 ? 0 : 1; if (f > mieux[n]) { mieux[n] = f; ou[n] = o; } }
+      for (const n of [0, 1]) if (mieux[n] > 24) V[n].push([t, ou[n], mieux[n]]);
+    } const total = L => L.reduce((s, p) => s + p[2], 0), L = total(V[0]) >= total(V[1]) ? V[0] : V[1]; return L.length < N * .5 ? null : ajuster(L, n, Math.max(1.5, porte * .14));
+  };
+  const pv = Math.max(6, Math.round(ht * .06)), ph = Math.max(6, Math.round(lg * .06)), G = vers(hg, bg), R = vers(hd, bd), mel = (A, B, t) => [A[0] * (1 - t) + B[0] * t, A[1] * (1 - t) + B[1] * t], X1 = vers(hg, hd), X2 = vers(bg, bd), non = v => v.map(x => -x), nul = () => 0;
+  const H = cote(t => sur(hg, hm, hd, t), t => mel(G, R, t), pv, 2) || nul, B = cote(t => sur(bg, bm, bd, t), t => non(mel(G, R, t)), pv, 2) || nul, g = cote(t => mel(hg, bg, t), t => mel(X1, X2, t), ph, 1) || nul, r = cote(t => mel(hd, bd, t), t => non(mel(X1, X2, t)), ph, 1) || nul;
+  // Nouveaux coins : là où les bords retrouvés se croisent.
+  const haut = t => { const p = sur(hg, hm, hd, t), v = mel(G, R, t); return [p[0] + v[0] * H(t), p[1] + v[1] * H(t)]; }, bas = t => { const p = sur(bg, bm, bd, t), v = mel(G, R, t); return [p[0] - v[0] * B(t), p[1] - v[1] * B(t)]; };
+  const a0 = g(0) / ecart(hg, hd), a1 = 1 - r(0) / ecart(hg, hd), b0 = g(1) / ecart(bg, bd), b1 = 1 - r(1) / ecart(bg, bd), Q = [haut(a0), haut((a0 + a1) / 2), haut(a1), bas(b1), bas((b0 + b1) / 2), bas(b0)];
+  return contourValable(Q, w, h) ? Q : P;
+}
+
+/** Redresse l'étiquette : ses bords deviennent droits, comme sur une bouteille vue bien en face. La perspective est corrigée aussi.
+    ajuste : chercher les vrais bords autour du contour reçu. lumiere : atténuer les ombres. */
+export async function redresser(src, P, max = 520, { ajuste = true, lumiere = true } = {}) {
+  const i = await image(src), lg = Math.max(ecart(P[0], P[2]), ecart(P[5], P[3])), ht = Math.max(ecart(P[0], P[5]), ecart(P[2], P[3])), k = Math.min(1.5, max / Math.max(lg, ht)), X = P.map(p => p[0]), Y = P.map(p => p[1]), m = Math.max(lg, ht) * .1;
+  const x0 = Math.max(0, Math.min(...X) - m), y0 = Math.max(0, Math.min(...Y) - m), x1 = Math.min(i.width, Math.max(...X) + m), y1 = Math.min(i.height, Math.max(...Y) + m);
+  const s = toile(Math.ceil((x1 - x0) * k), Math.ceil((y1 - y0) * k)), gs = s.getContext("2d", { willReadFrequently: true }); gs.imageSmoothingQuality = "high"; gs.drawImage(i, x0, y0, x1 - x0, y1 - y0, 0, 0, s.width, s.height);
+  const S = gs.getImageData(0, 0, s.width, s.height); let Q = P.map(([x, y]) => [(x - x0) * k, (y - y0) * k]); if (ajuste) Q = affiner(S, affiner(S, Q));
+  const [hg, hm, hd, bd, bm, bg] = Q, hG = ecart(hg, bg), hD = ecart(hd, bd), lH = ecart(hg, hd), lB = ecart(bg, bd), W = Math.max(8, Math.round((lH + lB) / 2)), H = Math.max(8, Math.round((hG + hD) / 2)), c = toile(W, H), gc = c.getContext("2d", { alpha: false }), O = gc.createImageData(W, H), a = S.data, b = O.data, w = S.width;
+  for (let x = 0; x < W; x++) {
+    const u = .003 + (x + .5) / W * .994, t = u * hG / ((1 - u) * hD + u * hG), A = sur(hg, hm, hd, t), B = sur(bg, bm, bd, t); // le côté le plus haut est le plus proche : ses points sont plus écartés
+    for (let y = 0; y < H; y++) {
+      const v = .004 + (y + .5) / H * .992, r = v * lH / ((1 - v) * lB + v * lH), px = entre(A[0] + (B[0] - A[0]) * r - .5, 0, w - 1.001), py = entre(A[1] + (B[1] - A[1]) * r - .5, 0, S.height - 1.001), ix = px | 0, iy = py | 0, fx = px - ix, fy = py - iy, q = (iy * w + ix) * 4, o = (y * W + x) * 4;
+      for (let j = 0; j < 3; j++) b[o + j] = (a[q + j] * (1 - fx) + a[q + 4 + j] * fx) * (1 - fy) + (a[q + w * 4 + j] * (1 - fx) + a[q + w * 4 + 4 + j] * fx) * fy; b[o + 3] = 255;
+    }
+  }
+  if (lumiere) eclairer(O); gc.putImageData(O, 0, 0); const u = c.toDataURL("image/webp", .85); return u.startsWith("data:image/webp") ? u : c.toDataURL("image/jpeg", .85);
+}
+
+/** Une image WebP avec de la transparence ? C'est ainsi que les étiquettes bombées ont été gardées jusqu'à la 0.25. */
+export function detouree(u) { if (!u?.startsWith("data:image/webp;base64,")) return false; const o = atob(u.slice(23, 63)); return o.slice(12, 16) === "VP8X" && !!(o.charCodeAt(20) & 16); }
+/** Redresse une étiquette déjà détourée, d'après la forme de sa découpe. Rien si cette forme n'est pas nette. */
+export async function redresserAncienne(src) {
+  const i = await image(src), w = i.width, h = i.height, c = toile(w, h), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, w, h).data, plein = (x, y) => d[(y * w + x) * 4 + 3] > 200;
+  const coin = f => { let m = Infinity, r = null; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (plein(x, y) && f(x, y) < m) { m = f(x, y); r = [x, y]; } return r; }; let aire = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) aire += plein(x, y);
+  const hg = coin((x, y) => x + y), hd = coin((x, y) => y - x), bd = coin((x, y) => -x - y), bg = coin((x, y) => x - y); if (!hg || aire > w * h * .995) return "";
+  const col = (a, b, sens) => { const x = Math.round((a[0] + b[0]) / 2); let y = sens > 0 ? 0 : h - 1; while (y >= 0 && y < h && !plein(x, y)) y += sens; return [x, y]; }, hm = col(hg, hd, 1), bm = col(bg, bd, -1), P = [[hg[0] + 1, hg[1] + 1], [hm[0], hm[1] + 1], [hd[0], hd[1] + 1], bd, bm, [bg[0] + 1, bg[1]]];
+  if (!contourValable(P, w, h)) return "";
+  // L'aire de la découpe doit être celle d'une étiquette ainsi bordée, sinon elle a une autre forme et on n'y touche pas.
+  const T = [...Array(21)].map((_, n) => sur(P[0], P[1], P[2], n / 20)).concat([...Array(21)].map((_, n) => sur(P[3], P[4], P[5], n / 20))), s = Math.abs(T.reduce((s, p, n) => { const q = T[(n + 1) % T.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  return Math.abs(s / aire - 1) < .06 ? redresser(src, P, Math.max(w, h), { ajuste: false, lumiere: false }) : "";
 }
 
 /** Ombres atténuées, teinte de l'éclairage adoucie, contraste étalé. */
