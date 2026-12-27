@@ -4,6 +4,7 @@ import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockag
 import { ic, I, codeBarres } from "./dessin.js";
 import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
 import * as drive from "./drive.js";
+import * as copies from "./copies.js";
 import { fondre, profil } from "./profil.js";
 import { lireEtiquette, lireDos, situer, decrire, chercher, estimer, synthese, nommer, prixDansPages, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitFilmer } from "./reconnaitre.js";
@@ -45,11 +46,16 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
+const E = { humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", copies: [], copie: null, auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
 const C = creerCave(etat, () => { garderReglages({ sale: 1 }); local(); clearTimeout(ecriture); ecriture = setTimeout(() => synchro(false), 1000); });
+
+// ---------- Copies datées
+const relireCopies = async () => { E.copies = await copies.lister().catch(() => []); };
+/** Une copie par jour, prise avant la première synchronisation : une erreur venue d'un autre appareil n'y est pas encore. */
+async function copieDuJour(m) { if (R.demo) return; try { await copies.copier(etat, m); } catch (e) { console.warn("copie", e?.message); } await relireCopies(); }
 
 // ---------- Synchronisation
 let sy = "", refuse = false;
@@ -512,9 +518,19 @@ const A = {
     try { await navigator.clipboard.writeText(script(R.jeton)); dit("Script copié. Colle-le dans Google Apps Script."); } catch { const t = $("#code"); t.hidden = false; t.value = script(R.jeton); t.select(); dit("Copie le texte sélectionné."); }
   },
   oterRelais() { const u = C.poser([["reg", { id: "rl", v: "" }]]); dessiner(); dit("Recherche en ligne coupée. L'IA donnera des estimations.", u); },
-  critere(d) { E.cr = [{ k: d.k, v: d.v }]; E.filtre = "tous"; E.q = ""; aller("vins"); },
+  critere(d) { E.cr = [{ k: d.k, v: d.v }]; E.filtre = "tous"; E.q = ""; E.pan = 0; hauteurs.delete("vins"); aller("vins"); },
   /** Ajoute ou retire un critère, sans toucher aux autres. */
   trier(d) { const L = E.cr.filter(x => x.k !== d.k || x.v !== d.v); E.cr = L.length < E.cr.length ? L : [...L, { k: d.k, v: d.v }]; dessiner(); }, toutOter() { E.cr = []; E.filtre = "tous"; E.q = ""; dessiner(); }, vider(d) { const t = $("#" + d.for); t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); t.focus(); }, panneau() { E.pan = E.pan ? 0 : 1; dessiner(); }, plusPlat() { E.tousPlats = 1; X.liste(); },
+  /** Revenir à une copie : d'abord ce que ça change, ensuite seulement le geste. Une copie de l'état actuel est gardée avant. */
+  async voirCopie(d) { try { const c = await copies.ouvrir(d.k), r = copies.retour(etat, c); E.copie = { k: d.k, ...r.bilan, n: r.L.length }; } catch (e) { console.error(e); E.copie = null; dit("Cette copie ne peut pas être lue."); } dessiner(); montrer("#copieok"); },
+  pasCopie() { E.copie = null; dessiner(); },
+  async revenir(d) {
+    try {
+      const c = await copies.ouvrir(d.k); await copies.copier(etat, "avant un retour en arrière"); const { L, bilan: b } = copies.retour(etat, c), u = L.length ? C.poser(L) : null; await enregistre(); await relireCopies(); E.copie = null; dessiner();
+      rendu("Ta cave est revenue en arrière", [`Elle compte de nouveau ${pl(b.bouteilles, "bouteille")}.`, R.fid && "Le retour part aussi vers l'autre téléphone à la prochaine synchronisation.", "L'état d'avant est gardé dans la liste des copies, si tu changes d'avis."], { u, voir: "accueil", bouton: "Voir l'accueil" });
+    } catch (e) { console.error(e); rendu("Le retour n'a pas marché", ["Ta cave n'a pas changé."], { detail: `${e?.message || ""}, version ${VERSION}` }); }
+  },
+  async exporterCopie(d) { try { const c = E.copies.find(x => x.k === d.k); telecharger(`ma-cave-${new Date(c.t).toLocaleDateString("sv")}.json`, ecrire(await copies.ouvrir(d.k)), "application/json"); } catch (e) { dit("Cette copie ne peut pas être lue."); } },
   gout(d) { E.gout = E.gout === d.k ? "" : d.k; dessiner(); },
   /** Un mot de goût choisi à la main : il ne sera plus remplacé. */
   choisirGout(d) {
@@ -527,7 +543,7 @@ const A = {
     try { const i = await imageDe(w.to); net = await dosNet({ src: w.to, w: i.width, h: i.height }, await situer(w.to, cle())); } catch (e) { x = e; }
     E.dosLit = ""; const a = C.vin(d.id), u = net && a?.to === w.to ? C.poser([["vins", { ...a, to: net, tp: 1 }]]) : null; dessiner(); if (x) return expliquer(x, () => A.recadrerDos(d)); dit(u ? "Photo recadrée." : "Je n'ai pas trouvé les bords de l'étiquette. La photo reste entière.", u || undefined);
   },
-  voirMaj() { E.filtre = "maj"; E.q = ""; E.cr = []; aller("vins"); },
+  voirMaj() { E.filtre = "maj"; E.q = ""; E.cr = []; hauteurs.delete("vins"); aller("vins"); },
   recharger() { location.hash = "accueil"; location.reload(); },
   decor(d) { garderReglages({ deco: d.k }); habiller(d.k); dessiner(); },
   codeBarres(d) {
@@ -672,7 +688,7 @@ async function quitterExemple() { if (!R.demo) return; clearTimeout(ecriture); f
 async function importer(fichier) {
   if (!fichier) return; rendu("Import en cours", ["Lecture du fichier…"], { attend: 1 });
   try {
-    const texte = await fichier.text(), brut = JSON.parse(texte); if (R.demo) { lire(brut); await quitterExemple(); }
+    const texte = await fichier.text(), brut = JSON.parse(texte); if (R.demo) { lire(brut); await quitterExemple(); } else await copieDuJour("avant un import");
     if (brut?.complement || brut?.etiquettes) return await importerFiches(brut);
     const d = lire(brut), n = C.enCave().length, vins = Object.keys(d.vins).filter(id => !C.vin(id)).length; d.reg = {};
     // Casiers : un fichier choisi à la main l'emporte sur les réglages en place. Un fichier de casiers seul remplace la disposition.
@@ -757,14 +773,14 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.copie = null; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 setInterval(() => { if (!document.hidden) enFond(); }, 6e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) enFond(); });
 addEventListener("online", () => { lireEnAttente(); viderSuite(); synchro(false); }); addEventListener("offline", pastille);
-document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } synchro(false); });
+document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } await copieDuJour(); synchro(false); });
 
 // ---------- Démarrage
 try { const l = await lireLocal(); if (l) fusionner(etat, l); } catch { dit("Le stockage de ce navigateur est bloqué : rien ne sera gardé."); }
-habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); rechargePendantChoix(); lireEnAttente(); setTimeout(enFond, 3000); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
+await copieDuJour(); habiller(R.deco); invitation(); E.bouge = route()[0] === "casiers"; dessiner(); if (R.fid || R.invite) drive.preparer().catch(() => { }); rechargePendantChoix(); lireEnAttente(); setTimeout(enFond, 3000); setTimeout(() => synchro(false), 300); navigator.storage?.persist?.();
 // Nouvelle version : elle s'installe seule, puis la page se recharge dès que rien n'est en cours.
 if ("serviceWorker" in navigator) {
   let connue = !!navigator.serviceWorker.controller, maj = false, sw = null;

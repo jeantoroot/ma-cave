@@ -5,7 +5,7 @@ const ouvrir = () => new Promise((ok, ko) => {
   r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
 });
 let base;
-async function op(mode, f) {
+export async function op(mode, f) {
   const db = await (base ??= ouvrir());
   return new Promise((ok, ko) => { const t = db.transaction("kv", mode), r = f(t.objectStore("kv")); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => ko(t.error); });
 }

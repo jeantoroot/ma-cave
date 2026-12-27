@@ -135,6 +135,7 @@ div.champ{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;gap:8px;ali
 .annees{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}.annees a{text-decoration:none}
 .chip .ic{vertical-align:-3px}
 .rech{position:relative}.rech input{padding-right:52px}.rech input::-webkit-search-cancel-button{display:none}.rech button{position:absolute;right:2px;top:50%;margin-top:-22px;width:44px;height:44px;display:grid;place-items:center;color:#5a1033}.rech button svg{width:20px;height:20px}.rech input:placeholder-shown+button{display:none}
+.recherche{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .criteres{margin-top:14px;padding:4px 16px 18px;border-radius:18px;background:#ffffff14}.criteres h2{font-size:1rem;margin:16px 0 8px}.criteres .nb{opacity:.75;font-weight:500;margin-left:4px}
 .gouts .champ:last-child{border-bottom:0}#gout details{margin-top:4px}.deux img[src^="data:image/webp"]{object-fit:contain}
 .manote{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;margin:0 0 14px;padding:4px 0 4px 14px;border-left:3px solid var(--line)}.manote p{white-space:pre-line;padding:9px 0;overflow-wrap:anywhere}.manote button{width:44px;height:44px;display:grid;place-items:center;color:var(--soft)}.manote svg{width:18px;height:18px}
