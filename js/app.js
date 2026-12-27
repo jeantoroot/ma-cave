@@ -8,6 +8,7 @@ import { aNoter, proposer, maPeriode, reprendre } from "./apres.js";
 import * as copies from "./copies.js";
 import { fondre, profil } from "./profil.js";
 import { primesDans, joindre, aPrimer } from "./primes.js";
+import { file, garder, photo, retirer, rate } from "./photos.js";
 import { questions, enAttente, accepter as corriger, refuser } from "./doutes.js";
 import { lireEtiquette, lireDos, situer, decrire, chercher, estimer, synthese, nommer, prixDansPages, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitFilmer } from "./reconnaitre.js";
@@ -15,7 +16,8 @@ import { pointer, lieux, bilan, freres } from "./inventaire.js";
 import { suggerer } from "./rangement.js";
 import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
-import { lireRelais, nouveauJeton, script, appeler, pages, PANNES } from "./relais.js";
+import { lireRelais, nouveauJeton, script, appeler, pages, versionScript, PANNES } from "./relais.js";
+import { nettoyer, parleDe } from "./memevin.js";
 import { deduire } from "./appellations.js";
 import { chercherProduit, avecCode, nomProuve, vague } from "./codes.js";
 import { depuis, coder, dessinerCarte } from "./carte.js";
@@ -109,7 +111,7 @@ const APP = { installee: () => matchMedia("(display-mode: standalone)").matches 
 const X = ecrans(C, E, SY, APP), V = X.V;
 const route = () => { const h = decodeURIComponent(location.hash.slice(1)) || "accueil", i = h.indexOf("-"), v = i < 0 ? h : h.slice(0, i); return Object.hasOwn(V, v) ? [v, i < 0 ? "" : h.slice(i + 1)] : ["accueil", ""]; };
 let dernier = "", brouillon = null;
-const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", achats: "À racheter", imprimer: "Ma cave à vin", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", casiers: "Mes casiers" };
+const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", achats: "À racheter", imprimer: "Ma cave à vin", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", bilan: "Bilan", photos: "Photographier mes vins", casiers: "Mes casiers" };
 // Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
 const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
 const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3)?.data.replace(/\d+/g, "").trim() || "";
@@ -121,9 +123,9 @@ function dessiner() {
   try { $("#app").innerHTML = V[v](a); } catch (e) { console.error(e); $("#app").innerHTML = X.panne(); }
   $("#app").dataset.v = v; document.title = (TITRES[v] || $("#app h1")?.textContent || "Ma cave") + (v === "cave" ? "" : " · Ma cave");
   if (meme) document.querySelectorAll("#app details").forEach(d => { if (ouverts.includes(nomVolet(d))) d.open = true; if (fermes.includes(nomVolet(d))) d.open = false; });
-  if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
+  if (v === "reglages" && E.scriptV === undefined) verifierScript(); if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; f.querySelectorAll("input[type=checkbox]").forEach(x => x.checked = x.name in brouillon.v); peindre(f); } }
-  const onglet = { vin: "vins", achats: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
+  const onglet = { vin: "vins", achats: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", photos: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
@@ -148,15 +150,16 @@ function dit(m, u) { defaire = u || null; const t = $("#toast"); t.textContent =
 // ---------- Photos
 async function charger(fichier) {
   const u = URL.createObjectURL(fichier), i = new Image(); i.src = u; await i.decode();
-  const k = Math.min(1, 1400 / Math.max(i.width, i.height)), c = document.createElement("canvas"); c.width = i.width * k; c.height = i.height * k; c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-  return { src: c.toDataURL("image/jpeg", .85), w: c.width, h: c.height };
+  // Une version moyenne pour lire et envoyer à l'IA, une grande (g) pour recadrer l'étiquette sans la rendre floue.
+  const reduire = m => { const k = Math.min(1, m / Math.max(i.width, i.height)), c = document.createElement("canvas"); c.width = i.width * k; c.height = i.height * k; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(i, 0, 0, c.width, c.height); return { src: c.toDataURL("image/jpeg", .85), w: c.width, h: c.height }; };
+  const p = reduire(1400); if (Math.max(i.width, i.height) > 1600) p.g = reduire(2600); URL.revokeObjectURL(u); return p;
 }
 async function decouper(src, x, y, cote, taille = 480) {
   const i = new Image(); i.src = src; await i.decode(); const c = document.createElement("canvas"); c.width = c.height = taille; const g = c.getContext("2d");
   g.fillStyle = "#26382b"; g.fillRect(0, 0, taille, taille); g.imageSmoothingQuality = "high"; g.drawImage(i, x, y, cote, cote, 0, 0, taille, taille); return c.toDataURL("image/jpeg", .8);
 }
 /** Étiquette détourée à partir du contour vu par l'IA ; rien si ce contour n'est pas crédible. */
-async function decoupe(p, contour, max) { const P = contour?.map(([x, y]) => [x * p.w, y * p.h]); try { return contourValable(P, p.w, p.h) ? await redresser(p.src, P, max) : ""; } catch { return ""; } }
+async function decoupe(q, contour, max) { const p = q.g || q, P = contour?.map(([x, y]) => [x * p.w, y * p.h]); try { return contourValable(P, p.w, p.h) ? await redresser(p.src, P, max) : ""; } catch { return ""; } }
 /** Carré simple : autour de l'étiquette si l'IA l'a située, sinon au centre. */
 function carre(p, contour) {
   const m = Math.min(p.w, p.h), X = contour?.map(q => q[0] * p.w), Y = contour?.map(q => q[1] * p.h), a = contour && [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)];
@@ -330,7 +333,7 @@ async function completer(id) {
   const u = C.vin(id), w = enrichir(u); if (JSON.stringify(w) !== JSON.stringify(u)) C.poser([["vins", w]]);
   const conf = lireRelais(etat.reg.rl?.v); let r, panne = "", primes = null;
   // Relais d'abord. Sinon, recherche de Google si la clé y a droit (refus retenu un mois). Sinon, avis de l'IA.
-  if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; panne = PANNES[e.relais] || PANNES.panne; } if (L) primes = primesDans(w, L); if (L?.length) r = await synthese(w, L.slice(0, 16), cle()); }
+  if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; panne = PANNES[e.relais] || PANNES.panne; } if (L?.v) primes = primesDans(w, L); if (L?.length) r = await synthese(w, L, cle()); }
   else if (!(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
   r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
   if (r.si) n.si = fondre(a.si, r.si, n.c || a.c); if (primes) Object.assign(n, { or: joindre(a.or, primes), od: Date.now() });
@@ -346,23 +349,32 @@ async function completer(id) {
   const cep = r.fiche.tk.cep; if (cep && !r.te && a.te) { n.tk = { ...n.tk, cep }; n.te = 0; } else if (cep && !a.tk.cep) n.te = r.te ? 1 : 0;
   n.fs = r.src.length && (r.web || !conf) ? r.src : r.lus?.length && n.fe === "est" ? r.lus : a.fs; if (conf) { n.fo = a.fo === "web" ? "web" : "est"; if (!panne) n.fw = Date.now(); } n.fo ||= "est";
   // Affiché à part, avec sa page. Les prix notés par l'utilisateur ne bougent pas.
-  if (r.prix && (r.prixSrc || r.src[0])) { const p = r.prixSrc || r.src[0]; n.px = nouveauPrix(a, { v: r.prix, d: Date.now(), s: p.t, u: p.u, y: r.prixAn || 0 }); }
+  if (r.prix && (r.prixSrc || r.src[0])) { const p = r.prixSrc || r.src[0]; if (parleDe(a, p)) n.px = nouveauPrix(a, { v: r.prix, d: Date.now(), s: p.t, u: p.u, y: r.prixAn || 0 }); }
   if (conf && !panne) n.pd = Date.now();
   return { r, panne, annuler: C.poser([["vins", n]]) };
 }
 
-/** Cherche un prix publié pour un vin. Rien de prouvé : on retient la date, pas un prix deviné. */
-async function chercherPrix(id) {
-  const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!conf || !cle() || !w) return null;
-  let L; try { L = await pages(conf, w, "prix"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
-  const p = L.length ? await prixDansPages(w, L, cle()) : null, a = C.vin(id); if (!a) return null;
-  C.poser([["vins", { ...a, pd: Date.now(), ...(p ? { px: nouveauPrix(a, { ...p, d: Date.now() }) } : {}) }]]); return { p, avant: prixEnLigne(w) };
+/** Cherche un prix publié pour un vin, et ses médailles quand il le faut. Rien de prouvé : on retient la date, pas un prix deviné.
+    Les médailles viennent seulement des sites des concours et des guides, sans IA. */
+async function chercherCote(id, prix = true, primes = false) {
+  const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!conf || prix && !cle() || !w) return null;
+  let L; try { L = await pages(conf, w, prix && primes ? "cote" : prix ? "prix" : "primes"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
+  // Les médailles sont gardées avant de demander le prix à l'IA : si elle est occupée, cette partie n'est pas refaite.
+  let a = C.vin(id), m = 0; if (a && primes && L.v) { const or = joindre(a.or, primesDans(w, L)); m = or.length - (a.or || []).length; C.poser([["vins", { ...a, od: Date.now(), or }]]); }
+  if (!prix) return { m }; const p = L.length ? await prixDansPages(w, L, cle()) : null; a = C.vin(id); if (!a) return null;
+  C.poser([["vins", { ...a, pd: Date.now(), ...(p ? { px: nouveauPrix(a, { ...p, d: Date.now() }) } : {}) }]]); return { p, m, avant: prixEnLigne(w) };
 }
-/** Cherche seulement les médailles et étoiles d'un vin, sur les sites des concours et des guides. Sans IA. */
-async function chercherPrimes(id) {
-  const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!conf || !w) return null;
-  let L; try { L = await pages(conf, w, "primes"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
-  const P = primesDans(w, L), a = C.vin(id); if (!a) return null; C.poser([["vins", { ...a, od: Date.now(), or: joindre(a.or, P) }]]); return { p: P.length };
+/** Le script installé sait-il chercher les médailles ? Demandé une fois par ouverture, sans dépenser de recherche. */
+async function verifierScript(encore) {
+  const conf = lireRelais(etat.reg.rl?.v); if (!conf || !navigator.onLine || !encore && E.scriptV != null) return E.scriptV; if (E.scriptV === undefined) E.scriptV = null;
+  const v = await versionScript(conf); if (v !== E.scriptV) { E.scriptV = v; if (route()[0] === "reglages" && !saisie()) dessiner(); } return v;
+}
+/** Retire ce qui avait été pris sur la page d'un autre vin, avant que l'appli ne sache le vérifier. */
+function verifierPages() {
+  if (saisie() || E.ajout || E.lot || E.lotP || E.cherche || E.prix || document.querySelector("dialog[open]")) return;
+  const L = C.vins().map(w => [w, nettoyer(w)]).filter(x => x[1]); if (!L.length) return; C.poser(L.map(x => ["vins", x[1]]));
+  const n = L.filter(([a, b]) => a.px && !b.px).length; for (const [a, b] of L) if (a.t && !b.t) ficheAuto(a.id, 1); if (!saisie()) dessiner();
+  if (n) rendu(n > 1 ? `${n} prix en ligne retirés` : "Un prix en ligne retiré", ["Ils venaient de la page d'un autre vin. L'appli vérifie maintenant que la page parle bien du même vin.", "Tes prix notés n'ont pas bougé.", "Pour les chercher à nouveau : Compte, « Recherche en ligne »."], {});
 }
 /** À l'ajout d'un vin, la fiche se remplit en silence : d'abord sans réseau, puis avec l'IA.
     Si l'IA n'est pas disponible, le vin attend dans R.suite et l'appli réessaie d'elle-même. */
@@ -412,7 +424,28 @@ async function redresserCave() {
     if (P.length) { C.poser(P); if (!saisie()) dessiner(); dit(`Étiquettes redressées pour ${pl(P.length, "vin")}.`); }
   } finally { droit = false; }
 }
-const enFond = async () => { await redresserCave(); await viderSuite(); await gouterCave(); };
+/** Photos prises à la chaîne : recadrées dès qu'il y a du réseau. La lecture sert aussi à vérifier que c'est bien ce vin. */
+let recadre = false;
+async function recadrerFile() {
+  if (recadre || R.demo || !cle() || !navigator.onLine || R.photosApres > Date.now()) return; recadre = true;
+  try {
+    for (const { id, prov } of await file()) {
+      const p = await photo(id), w = C.vin(id); if (!p || !w || w.ph !== prov) { await retirer(id); continue; }
+      let l; try { l = await lireEtiquette(p.src, cle()); } catch (e) { const m = { minute: 1, jour: 180, cle: 60, reseau: 0 }[e.message]; if (m !== undefined) { garderReglages({ photosApres: Date.now() + m * 6e4 }); break; } if (await rate(id) >= 3) await retirer(id); continue; }
+      const net = await decoupe(p, l.contour), brut = net || await carre(p, l.contour), a = C.vin(id); if (a?.ph === prov) {
+        C.poser([["vins", { ...a, ph: brut, pf: net ? 1 : 0, pw: null }]]);
+        const S = ressemblances(l, C.vins()), autre = l.n && S.length && !S.some(x => cleVin(x) === cleVin(a)) || l.y && a.y && l.y !== a.y; if (autre) garderReglages({ photosDoute: { ...R.photosDoute, [id]: `${l.n}${l.y ? " " + l.y : ""}` } });
+      }
+      await retirer(id); E.photosFile = (await file()).length; if (["photos", "vin"].includes(route()[0]) && !saisie()) dessiner(); await attendre(1500);
+    }
+  } catch (e) { console.warn("photos", e?.message); } finally { E.photosFile = (await file().catch(() => [])).length; recadre = false; }
+}
+async function photoSuite(p, id) {
+  const w = C.vin(id); if (!w) return; const ph = await carre(p), { [id]: _, ...reste } = R.photosDoute || {}; garderReglages({ photosDoute: reste });
+  try { await garder(id, p, ph); } catch { return dit("Ton téléphone n'a plus assez de place pour garder cette photo."); }
+  E.photosId = ""; E.photosFile = (await file()).length; const u = C.poser([["vins", { ...w, ph, pf: 0, pw: null }]]); dernier = ""; dessiner(); dit(`Photo gardée : ${w.n}.`, u); recadrerFile();
+}
+const enFond = async () => { verifierPages(); await recadrerFile(); await redresserCave(); await viderSuite(); await gouterCave(); };
 
 /** Champs changés sur la fiche, avec leur nom. */
 const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t || String(a.tw || "") !== String(b.tw || "")], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["r", "région", a.r !== b.r], ["gout", "dégustation", JSON.stringify(a.si || "") !== JSON.stringify(b.si || "")], ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["vu", "site du vigneron", b.vg.url !== a.vg.url], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d], ["or", "médaille ou étoile", (b.or || []).length > (a.or || []).length]].filter(x => x[2]);
@@ -421,11 +454,8 @@ const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t || Stri
 function anChange(avant) { const w = C.vin(avant.id); if (w && w.y !== avant.y && !w.t && !w.tw) ficheAuto(w.id, 1); }
 
 // ---------- Actions
-const LOTS = {
-  prix: { choix: prixAncien, faire: id => chercherPrix(id), pause: 5000, bilan: n => n ? `${n} prix à jour.` : "Aucun prix fiable trouvé." },
-  tout: { choix: w => !w.todo && !!w.n && !(w.pd > Date.now() - 864e5), faire: id => chercherPrix(id), pause: 5000, bilan: n => n ? `${n} prix à jour.` : "Aucun prix fiable trouvé." },
-  primes: { choix: aPrimer, faire: id => chercherPrimes(id), pause: 1200, bilan: n => n ? `${pl(n, "vin")} avec une distinction.` : "Aucune distinction prouvée pour ces vins." }
-};
+/** Ce qu'il reste à chercher pour toute la cave. tout : même ce qui a été cherché récemment. */
+const LOTS = { reste: w => ({ prix: prixAncien(w), primes: !!E.scriptV && aPrimer(w) }), tout: w => ({ prix: !w.todo && !!w.n && !(w.pd > Date.now() - 864e5), primes: !!E.scriptV && aPrimer(w) }) };
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
 const lireForm = (f, w = {}) => {
   const d = Object.fromEntries(new FormData(f)); let a = nombre(d.f) || nombre(d.t), b = nombre(d.t) || nombre(d.f); if (a > b) [a, b] = [b, a]; const m = nombre(d.m);
@@ -551,7 +581,8 @@ const A = {
   async installer() { if (!installe) return; const i = installe; installe = null; i.prompt(); await i.userChoice.catch(() => { }); dessiner(); },
   fermerSouci() { $("#souci").close(); }, encoreSouci() { $("#souci").close(); const f = refaire; refaire = null; f?.(); }, souciCle() { $("#souci").close(); aller("reglages"); setTimeout(() => montrer("", "Lecture des étiquettes et IA"), 150); },
   async copierScript() {
-    if (!R.jeton) garderReglages({ jeton: lireRelais(etat.reg.rl?.v)?.jeton || nouveauJeton() });
+    // Script déjà en service : même jeton, sinon l'adresse enregistrée ne répondrait plus.
+    const j = lireRelais(etat.reg.rl?.v)?.jeton || R.jeton || nouveauJeton(); if (R.jeton !== j) garderReglages({ jeton: j });
     try { await navigator.clipboard.writeText(script(R.jeton)); dit("Script copié. Colle-le dans Google Apps Script."); } catch { const t = $("#code"); t.hidden = false; t.value = script(R.jeton); t.select(); dit("Copie le texte sélectionné."); }
   },
   oterRelais() { const u = C.poser([["reg", { id: "rl", v: "" }]]); dessiner(); dit("Recherche en ligne coupée. L'IA donnera des estimations.", u); },
@@ -621,22 +652,25 @@ const A = {
   },
   prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: (w.px.y && w.px.y !== w.y ? `Millésime ${w.px.y}, ` : "") + (w.px.s || "page en ligne").slice(0, 60), u: w.px.u }] }]]); dessiner(); dit("Prix ajouté à tes relevés.", u); }, prixNon(d) { const u = C.poser([["vins", { ...C.vin(d.id), px: null, pd: Date.now() }]]); dessiner(); dit("Prix retiré.", u); },
   async prixCherche(d) {
-    if (E.prix) return; E.prix = d.id; dessiner(); let z, x; try { z = await chercherPrix(d.id); } catch (e) { x = e; }
+    if (E.prix) return; E.prix = d.id; dessiner(); let z, x; try { z = await chercherCote(d.id); } catch (e) { x = e; }
     E.prix = ""; if (!saisie()) dessiner(); if (x) return x.dite ? dit(x.dite) : expliquer(x, () => A.prixCherche(d)); if (z) dit(z.p ? z.avant && z.avant.v !== z.p.v ? `Prix à jour : ${z.p.v.toLocaleString("fr-FR")} €, contre ${z.avant.v.toLocaleString("fr-FR")} € avant.` : "Prix trouvé en ligne." : "Aucun prix fiable trouvé.");
   },
   ouvrirRecherche() { aller("reglages"); setTimeout(() => montrer("", cle() ? "Recherche en ligne" : "Lecture des étiquettes et IA"), 150); },
   /** Une recherche pour toute la cave, un vin après l'autre. Chaque résultat est gardé : reprendre continue là où on s'est arrêté. */
   async lotPrix(d = {}) {
-    if (E.lotP || E.lot) return; const quoi = d.quoi || "prix", M = LOTS[quoi], ids = C.vins().filter(M.choix).map(w => w.id), L = E.lotP = { quoi, i: 0, n: ids.length, ok: 0 }; dessiner(); let x = null, rate = 0;
+    if (E.lotP || E.lot) return; const L = E.lotP = { i: 0, n: 0, ok: 0, m: 0 }; await verifierScript(); if (E.lotP !== L) return;
+    const M = LOTS[d.quoi || "reste"], ids = C.vins().filter(w => { const q = M(w); return q.prix || q.primes; }).map(w => w.id); L.n = ids.length; dessiner(); let x = null, rate = 0;
     for (let k = 0; k < ids.length; k++) {
-      if (E.lotP !== L) return; L.i = k + 1; pastille();
-      try { if ((await M.faire(ids[k]))?.p) L.ok++; rate = 0; }
+      if (E.lotP !== L) return; L.i = k + 1; pastille(); const w = C.vin(ids[k]), q = w ? M(w) : {};
+      try { if (q.prix || q.primes) { const r = await chercherCote(ids[k], q.prix, q.primes); if (r?.p) L.ok++; if (r?.m) L.m++; pastille(); } rate = 0; }
       catch (e) { if ((e.message === "minute" || e.relais === "minute") && rate < 3) { rate++; k--; await attendre(Math.min(90, e.attente || 60) * 1e3); continue; } if (e.message !== "ia") { x = e; break; } }
-      if (L.i < L.n) await attendre(M.pause);
+      if (L.i < L.n) await attendre(q.prix ? 5000 : 1200);
     }
-    if (E.lotP !== L) return; E.lotP = null; if (!saisie()) dessiner(); const bilan = M.bilan(L.ok);
+    if (E.lotP !== L) return; E.lotP = null; if (!saisie()) dessiner(); const bilan = `${L.ok ? `${L.ok} prix trouvé${L.ok > 1 ? "s" : ""}` : "Aucun prix fiable trouvé"}${E.scriptV ? `, ${L.m ? `${pl(L.m, "vin")} avec une nouvelle médaille ou étoile` : "aucune nouvelle médaille prouvée"}` : ""}.`;
     if (x?.dite) dit(`${x.dite} ${bilan} Tu pourras reprendre plus tard.`); else if (x) expliquer(x, () => A.lotPrix(d)); else dit("Recherche terminée. " + bilan);
-  }, stopPrix() { E.lotP = null; dessiner(); },
+  },
+  async verifierScript() { await verifierScript(1); dit(E.scriptV ? "Ton script est à jour. Les médailles sont cherchées aussi." : E.scriptV === 0 ? "C'est encore l'ancien script. As-tu bien choisi « Nouvelle version » ?" : "Le script ne répond pas. Réessaie dans une minute."); }, stopPrix() { E.lotP = null; dessiner(); },
+  photoPasse(d) { (E.photosPasse ||= []).push(d.id); E.photosId = ""; dessiner(); }, photoCelle(d) { E.photosId = d.id; dernier = ""; dessiner(); }, photoOk(d) { const { [d.id]: _, ...reste } = R.photosDoute || {}; garderReglages({ photosDoute: reste }); dessiner(); },
   coeur(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, rc: w.rc ? 0 : 1 }]]); dessiner(); $(`[data-a=coeur]`)?.focus(); dit(w.rc ? "Retiré de tes coups de cœur." : "Ajouté à tes coups de cœur.", u); },
   prendreAvis(d) { const w = C.vin(d.id), q = enAttente(w); if (!q) return; const u = C.poser([["vins", corriger(w, q)]]); dessiner(); dit("Fiche corrigée.", u); },
   garderMien(d) { const w = C.vin(d.id), q = enAttente(w); if (!q) return; const u = C.poser([["vins", refuser(w, q)]]); dessiner(); dit("Ta fiche ne change pas.", u); },
@@ -790,6 +824,7 @@ async function fichierChoisi(t) {
   if (t.dataset.dos !== undefined) { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoDos(p, t.dataset.dos); }
   if (id === "lfic" || id === "lphone") { const g = prendre; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } fermerLecteur(); return g?.(p); }
   if (id === "avant") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } garderForm(); Object.assign(E.ajout, { p, src: p.src }); return cadrer(p, "ajout"); }
+  if (id === "phs") { const v = t.dataset.id; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoSuite(p, v); }
   if (id === "invp") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return invPhoto(p); }
   if (id.startsWith("imp")) return importer(f); let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } if (id === "lab") cadrer(p, t.dataset.id); else photographier(p);
 }

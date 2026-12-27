@@ -50,9 +50,11 @@ export function affiner(D, P) {
   return contourValable(Q, w, h) ? Q : P;
 }
 
+/** Assez nette pour l'écran d'un téléphone, assez légère pour un fichier renvoyé à chaque modification : 45 Ko environ. */
+const alleger = c => { let u = ""; for (const q of [.85, .75, .65, .55, .45]) { u = c.toDataURL("image/webp", q); if (!u.startsWith("data:image/webp")) u = c.toDataURL("image/jpeg", q); if (u.length < 6.2e4) break; } return u; };
 /** Redresse l'étiquette : ses bords deviennent droits, comme sur une bouteille vue bien en face. La perspective est corrigée aussi.
     ajuste : chercher les vrais bords autour du contour reçu. lumiere : atténuer les ombres. */
-export async function redresser(src, P, max = 520, { ajuste = true, lumiere = true } = {}) {
+export async function redresser(src, P, max = 800, { ajuste = true, lumiere = true } = {}) {
   const i = await image(src), lg = Math.max(ecart(P[0], P[2]), ecart(P[5], P[3])), ht = Math.max(ecart(P[0], P[5]), ecart(P[2], P[3])), k = Math.min(1.5, max / Math.max(lg, ht)), X = P.map(p => p[0]), Y = P.map(p => p[1]), m = Math.max(lg, ht) * .1;
   const x0 = Math.max(0, Math.min(...X) - m), y0 = Math.max(0, Math.min(...Y) - m), x1 = Math.min(i.width, Math.max(...X) + m), y1 = Math.min(i.height, Math.max(...Y) + m);
   const s = toile(Math.ceil((x1 - x0) * k), Math.ceil((y1 - y0) * k)), gs = s.getContext("2d", { willReadFrequently: true }); gs.imageSmoothingQuality = "high"; gs.drawImage(i, x0, y0, x1 - x0, y1 - y0, 0, 0, s.width, s.height);
@@ -65,7 +67,7 @@ export async function redresser(src, P, max = 520, { ajuste = true, lumiere = tr
       for (let j = 0; j < 3; j++) b[o + j] = (a[q + j] * (1 - fx) + a[q + 4 + j] * fx) * (1 - fy) + (a[q + w * 4 + j] * (1 - fx) + a[q + w * 4 + 4 + j] * fx) * fy; b[o + 3] = 255;
     }
   }
-  if (lumiere) eclairer(O); gc.putImageData(O, 0, 0); const u = c.toDataURL("image/webp", .85); return u.startsWith("data:image/webp") ? u : c.toDataURL("image/jpeg", .85);
+  if (lumiere) eclairer(O); gc.putImageData(O, 0, 0); return alleger(c);
 }
 
 /** Une image WebP avec de la transparence ? C'est ainsi que les étiquettes bombées ont été gardées jusqu'à la 0.25. */

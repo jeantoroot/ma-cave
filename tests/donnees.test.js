@@ -54,3 +54,14 @@ test("une fiche reprend de la cave ce qui est commun, pas ce qui change selon la
   assert.equal(heriter(V("e", "Domaine Truc", { r: "Alsace" }), [a]).r, "Alsace");
   assert.deepEqual(valeursDe({ tk: { cep: "Merlot 60 %, Cabernet franc (40%)" } }, "cep"), ["Merlot", "Cabernet franc"]); assert.ok(memeValeur({ tk: { app: "AOC Chinon" } }, "app", "chinon"));
 });
+
+test("une meilleure image du web remplace l'ancienne, jamais une photo à soi", async () => {
+  const { completer, lire } = await import("../js/donnees.js"), A = "data:image/webp;base64,AAAA", B = "data:image/webp;base64,BBBB", pw = { t: "Page", u: "https://a.fr/", y: 0 };
+  const etat = p => lire({ app: "ma-cave", v: 1, vins: { a: { id: "a", u: 5, n: "X", ph: A, ...p } }, bts: {}, cas: {}, reg: {} }), f = r => ({ app: "ma-cave", v: 1, complement: 1, vins: { a: { ph: B, pw, ...r } } });
+  assert.equal(completer(etat({ pw }), f({ rem: 1 }))[0][1].ph, B); assert.equal(completer(etat({ pw }), f({})).length, 0); assert.equal(completer(etat({}), f({ rem: 1 })).length, 0); assert.equal(completer(etat({ ph: B, pw }), f({ rem: 1 })).length, 0);
+});
+test("tournée des photos : ordre des casiers, sans les vins déjà photographiés", async () => {
+  const { tournee } = await import("../js/photos.js"), V = [{ id: "a", n: "A" }, { id: "b", n: "B", ph: "x", pw: { u: 1 } }, { id: "c", n: "C", ph: "x" }, { id: "d", n: "D" }];
+  const C = { casiers: () => [{ id: "k" }], zones: () => [], vins: () => V, enCave: () => [1], plan: () => ({ "k:3:1": { w: "a" }, "k:1:0": { w: "b" }, "k:0:0": { w: "c" } }) };
+  assert.deepEqual(tournee(C).map(x => x.w.id), ["b", "a", "d"]);
+});

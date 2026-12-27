@@ -164,7 +164,7 @@ export function completer(etat, brut) {
   for (const x of Object.values(d.vins)) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
     for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
-    if (x.ph && !w.ph) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // image trouvée en ligne : jamais à la place d'une photo
+    if (x.ph && x.ph !== w.ph && (!w.ph || w.pw && x.pw && brut.vins[x.id]?.rem)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // jamais à la place d'une photo ; « rem » : meilleure que l'image du web en place
     if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => q.u === p.u))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
     // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.
     if (x.tk.cep && (!w.tk?.cep || w.te && !x.te)) { n.tk = { ...n.tk, cep: x.tk.cep }; n.te = x.te; }

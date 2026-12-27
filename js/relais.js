@@ -4,6 +4,8 @@
 import { norm } from "./donnees.js";
 import { DOMAINES } from "./primes.js";
 
+/** Version du script. Un script plus ancien ne sait pas chercher les médailles : il faut le recoller. */
+export const VERSION_SCRIPT = 2;
 const FORME = /^(https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+)\/s\/[\w-]{20,200}\/exec) ([a-f0-9]{48})$/;
 export const lireRelais = v => { const m = FORME.exec(v || ""); return m && { url: m[1], jeton: m[2] }; };
 export const nouveauJeton = () => [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -24,6 +26,7 @@ function doGet() { return ContentService.createTextOutput("Le relais de Ma cave 
 
 function traiter(d) {
   if (!d || d.j !== JETON) return { erreur: "jeton" };
+  if (d.a === "version") return { ok: 1, v: ${VERSION_SCRIPT} };
   const P = PropertiesService.getScriptProperties();
   if (d.a === "cle") {
     const cle = String(d.cle || "").trim();
@@ -40,7 +43,7 @@ function traiter(d) {
   if (d.a === "code") return chercher(['"' + nom + '" vin'], cle);
   const primes = { q: nom + an + " médaille étoile", d: SURS };
   if (d.a === "primes") return chercher([primes], cle);
-  const Q = d.a === "prix" ? [prix] : [nom + an + " apogée garde à boire", prix, primes];
+  const Q = d.a === "prix" ? [prix] : d.a === "cote" ? [prix, primes] : [nom + an + " apogée garde à boire", prix, primes];
   if (d.a === "fiche") Q.push(nom + " vigneron domaine site officiel cépages");
   return chercher(Q, cle);
 }
@@ -62,7 +65,7 @@ function chercher(questions, cle) {
     if (s !== 200) return { erreur: s === 401 ? "cle" : s === 429 ? "minute" : s === 432 || s === 433 ? "mois" : "panne", code: s };
     for (const x of JSON.parse(r.getContentText()).results || []) if (!vus[x.url]) { vus[x.url] = 1; L.push({ t: String(x.title || "").slice(0, 120), u: x.url, c: String(x.content || "").slice(0, 1800) }); }
   }
-  return { ok: 1, L: L };
+  return { ok: 1, L: L, v: ${VERSION_SCRIPT} };
 }
 `;
 
@@ -74,7 +77,12 @@ export async function appeler({ url, jeton }, corps) {
   if (!d?.ok) throw ko(d?.erreur || "panne", `${d?.erreur || "sans raison"} ${d?.code || ""}`.trim()); return d;
 }
 /** Pages trouvées pour un vin. Seuls son nom et son millésime partent. */
-export const pages = async (conf, w, quoi = "vin") => ((await appeler(conf, { a: quoi, n: w.n, y: w.y })).L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 24).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
+export async function pages(conf, w, quoi = "vin") {
+  const d = await appeler(conf, { a: quoi, n: w.n, y: w.y }), L = (d.L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 24).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
+  return Object.assign(L, { v: d.v || 0 });
+}
+/** Version du script installé, sans dépenser de recherche. 0 : ancien script. Rien si on ne peut pas savoir. */
+export async function versionScript(conf) { try { return (await appeler(conf, { a: "version" })).v || 0; } catch (e) { return e.relais === "panne" ? 0 : null; } }
 
 const plat = s => norm(String(s || "")).replace(/[^a-z0-9€.,]+/g, " ").trim(), nombres = s => (String(s).match(/\d+(?:[.,]\d+)?/g) || []).map(x => Number(x.replace(",", ".")));
 /** La citation existe-t-elle vraiment dans la page ? */

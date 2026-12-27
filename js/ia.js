@@ -1,6 +1,7 @@
 // Lecture d'étiquette et recherche d'apogée avec l'API Gemini (offre gratuite).
 import { listes, prouver, duDos } from "./profil.js";
 import { ecrit } from "./doutes.js";
+import { parleDe, prixDeBouteille } from "./memevin.js";
 import { periodeProuvee, prixProuve, anPrix, siteVigneron } from "./relais.js";
 const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
 // Essayés dans l'ordre : si Google retire un modèle ou qu'un quota est atteint, on passe au suivant.
@@ -87,6 +88,8 @@ cepages. degre : le nombre seul. service : température ou carafage conseillés.
 
 /** Lit les pages trouvées par le relais. Une donnée publiée doit être citée mot pour mot, sinon elle devient une estimation. */
 export async function synthese(w, L, cle) {
+  // Les pages de ce vin d'abord. Les autres peuvent aider à raisonner, jamais servir de preuve.
+  L = [...L].sort((a, b) => parleDe(w, b) - parleDe(w, a)).slice(0, 16);
   const T = "STRING", I = "INTEGER", v = (x, n) => s(x ?? "").trim().slice(0, n);
   const { d } = await demander(AVIS, cle, {
     contents: [{ parts: [{ text: `Vin : « ${w.n} », ${w.y ? "millésime " + w.y : "sans millésime"}${w.r ? ", " + w.r : ""}, bouteille de ${w.cl || 75} cl.
@@ -105,12 +108,13 @@ ${DUREE(w)}
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["trouve", "source", "citation", "de", "a", "explication", "prix", "prix_source", "prix_citation", "prix_millesime", "appellation", "cepages", "service", "carafage", "fiche_source", "pages_utiles", "vigneron", "commune", "degre", "region", "site_source", "cepages_habituels", "gout", "gout_source"], properties: { gout: FGOUT, gout_source: { type: I }, trouve: { type: "BOOLEAN" }, source: { type: I }, citation: { type: T }, de: { type: I }, a: { type: I }, explication: { type: T }, prix: { type: "NUMBER" }, prix_source: { type: I }, prix_citation: { type: T }, prix_millesime: { type: I }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, fiche_source: { type: I }, pages_utiles: { type: "ARRAY", items: { type: I } }, vigneron: { type: T }, commune: { type: T }, degre: { type: T }, region: { type: T }, site_source: { type: I }, cepages_habituels: { type: "BOOLEAN" } } } }
   }, 25e3);
   const page = i => L[i - 1] ? { t: L[i - 1].t, u: L[i - 1].u } : null, lus = [...new Set(Array.isArray(d.pages_utiles) ? d.pages_utiles : [])].map(page).filter(Boolean).slice(0, 4);
-  const { f, t, tw } = fenetre(w, d), ok = !!(t || tw), web = ok && periodeProuvee(d, L, w.y), P = prixProuve(d, L) ? L[d.prix_source - 1] : null, S = web ? L[d.source - 1] : null;
-  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: bonDegre(d.degre), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, si: prouver(goutDe(d.gout), L[d.gout_source - 1], w.c), te: d.cepages_habituels === true, r: v(d.region, 80), f, t, tw, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: page(d.fiche_source), vu: ecrit({ app: v(d.appellation, 80), cep: d.cepages_habituels === true ? "" : v(d.cepages, 120), deg: bonDegre(d.degre), vn: v(d.vigneron, 100), r: v(d.region, 80) }, L[d.fiche_source - 1], w.y), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
+  const { f, t, tw } = fenetre(w, d), ok = !!(t || tw), sure = i => parleDe(w, L[i - 1]) ? L[i - 1] : null, web = ok && !!sure(d.source) && periodeProuvee(d, L, w.y), P = sure(d.prix_source) && prixProuve(d, L) && prixDeBouteille(w, d.prix_citation, L[d.prix_source - 1]) ? L[d.prix_source - 1] : null, F = sure(d.fiche_source), autre = d.fiche_source > 0 && !F, hab = d.cepages_habituels === true || autre, S = web ? L[d.source - 1] : null;
+  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: autre ? "" : bonDegre(d.degre), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, si: prouver(goutDe(d.gout), sure(d.gout_source), w.c), te: hab, r: v(d.region, 80), f, t, tw, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: F && page(d.fiche_source), vu: ecrit({ app: v(d.appellation, 80), cep: hab ? "" : v(d.cepages, 120), deg: bonDegre(d.degre), vn: v(d.vigneron, 100), r: v(d.region, 80) }, F, w.y), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
 }
 
 /** Cherche seulement un prix dans les pages du relais. Sans phrase citée mot pour mot, il n'y a pas de prix. */
 export async function prixDansPages(w, L, cle) {
+  L = L.filter(p => parleDe(w, p)); if (!L.length) return null;
   const T = "STRING", I = "INTEGER";
   const { d } = await demander(LECTURE, cle, {
     contents: [{ parts: [{ text: `Vin : « ${w.n} », ${w.y ? "millésime " + w.y : "sans millésime"}${w.r ? ", " + w.r : ""}, bouteille de ${w.cl || 75} cl.
@@ -120,7 +124,7 @@ ${L.map((x, i) => `[${i + 1}] ${x.t}\n${x.c}`).join("\n\n")}
 Trouve le prix public en euros d'une bouteille de ce format, pour cette cuvée exacte du même domaine. Préfère le même millésime, sinon le plus proche. Jamais le prix d'un autre vin, d'un carton, d'un lot, d'un verre ou d'un autre format. prix : 0 si aucun extrait ne le donne. N'estime jamais. prix_source : numéro de l'extrait. prix_citation : la phrase exacte qui contient le prix, recopiée mot pour mot. prix_millesime : l'année du vin vendu à ce prix, 0 si la page ne le dit pas.` }] }],
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["prix", "prix_source", "prix_citation", "prix_millesime"], properties: { prix: { type: "NUMBER" }, prix_source: { type: I }, prix_citation: { type: T }, prix_millesime: { type: I } } } }
   }, 2e4);
-  return prixProuve(d, L) ? { v: d.prix, s: L[d.prix_source - 1].t, u: L[d.prix_source - 1].u, y: anPrix(d, L) } : null;
+  return prixProuve(d, L) && prixDeBouteille(w, d.prix_citation, L[d.prix_source - 1]) ? { v: d.prix, s: L[d.prix_source - 1].t, u: L[d.prix_source - 1].u, y: anPrix(d, L) } : null;
 }
 
 /** Avis de l'IA, sans recherche en ligne : gratuit, mais jamais présenté comme une source. */
