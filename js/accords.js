@@ -1,4 +1,5 @@
 // Du plat à la bouteille. Des règles simples et connues, sur l'appareil : rien n'est envoyé, et ça marche sans réseau.
+import { profil } from "./profil.js";
 import { norm, valeur, stade, approx, cleVin } from "./donnees.js";
 
 const TANNIN = "cabernet|syrah|shiraz|malbec|cot|tannat|mourvedre|merlot|carignan|saperavi|tempranillo|nebbiolo|touriga", LEGER = "gamay|gamaret|pinot noir|grolleau|poulsard|trousseau|cinsault|beaujolais", VIF = "sauvignon blanc|sauvignon$|melon|muscadet|riesling|chablis|picpoul|aligote|sylvaner|chasselas|colombard|jacquere", ROND = "chardonnay|chenin|viognier|roussanne|marsanne|pinot gris|savagnin|grenache blanc|semillon", AROME = "gewurztraminer|gewurz|muscat|riesling|pinot gris|viorica";
@@ -38,7 +39,7 @@ export function choisir(texte, vins, an = new Date().getFullYear()) {
   const K = familles(texte), F = K.map(k => FAMILLES[k]); if (!F.length) return { K, L: [] };
   const L = [];
   for (const w of vins) {
-    if (w.todo || !w.c) continue; const T = plat([w.n, w.tk?.app, w.tk?.cep, w.r].join(" ")).replace(/ (\d+)(?= )/g, ""), sucre = w.c === "B" && contient(T, "gros manseng|moelleux|vendanges tardives|liquoreux| doux "), P = F.map(f => sucre ? f === FAMILLES.chocolat ? 1 : Math.max(f.p.D || 0, (f.p.B || 0) * .5) : f.p[w.c] || 0);
+    if (w.todo || !w.c) continue; const T = plat([w.n, w.tk?.app, w.tk?.cep, w.r].join(" ")).replace(/ (\d+)(?= )/g, ""), dx = profil(w, an).d, sucree = ["Demi-sec", "Moelleux", "Doux"].includes(dx), sucre = w.c === "B" && (sucree || !dx && contient(T, "gros manseng")), P = F.map(f => sucree && "SP".includes(w.c) ? [FAMILLES.dessert, FAMILLES.apero, FAMILLES.epice].includes(f) ? Math.max(f.p[w.c] || 0, f === FAMILLES.dessert ? 2.6 : 2) : (f.p[w.c] || 0) * .6 : sucre ? f === FAMILLES.chocolat ? 1 : Math.max(f.p.D || 0, (f.p.B || 0) * .5) : f.p[w.c] || 0);
     if (Math.min(...P) <= 0) continue; const base = P.reduce((a, b) => a + b, 0) / P.length; if (base < 1) continue;
     const s = stade(w, an), vieux = s === "past" && an - w.t > (w.c === "R" || w.c === "D" ? 6 : 3), v = valeur(w), cher = v >= 25, plus = F.find(f => contient(T.trim(), f.x)), mien = (w.acc || []).find(a => familles(a).some(k => K.includes(k)));
     const note = base * 2 + (plus ? 1.6 : 0) + (mien ? 1.6 : 0) + (s === "past" ? vieux ? .3 : 1.8 : s === "ok" ? w.t <= an ? 2.6 : w.t === an + 1 ? 2.2 : 1 : s === "wait" ? -4 : 0) - (cher ? 2.5 : 0);

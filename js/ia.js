@@ -1,4 +1,5 @@
 // Lecture d'étiquette et recherche d'apogée avec l'API Gemini (offre gratuite).
+import { listes, prouver, duDos } from "./profil.js";
 import { periodeProuvee, prixProuve, anPrix, siteVigneron } from "./relais.js";
 const URL_ = "https://generativelanguage.googleapis.com/v1beta/models/";
 // Essayés dans l'ordre : si Google retire un modèle ou qu'un quota est atteint, on passe au suivant.
@@ -46,32 +47,41 @@ const DUREE = w => w.y ? "" : "\nCe vin est sans millésime. Dans de et a, ne do
 const fenetre = (w, d) => { let f = n(d.de), t = n(d.a); if (f > t) [f, t] = [t, f]; if (!w.y) return t > 0 && t <= 60 ? { f: 0, t: 0, tw: [f, t] } : { f: 0, t: 0 }; return f > 1900 && t < 2150 && t >= w.y ? { f, t } : { f: 0, t: 0 }; };
 const s = String, n = x => Number(x) > 0 ? Math.round(Number(x)) : 0, COUL = { rouge: "R", blanc: "B", rose: "P", bulles: "S", doux: "D", orange: "O" };
 
+const CONTOUR = "contour : six points du bord de l'étiquette principale, dans cet ordre : coin haut gauche, milieu du bord haut, coin haut droit, coin bas droit, milieu du bord bas, coin bas gauche. Chaque point est donné par y puis x, de 0 à 1000, soit douze nombres.";
+const contourDe = L => Array.isArray(L) && L.length === 12 ? [0, 1, 2, 3, 4, 5].map(i => [L[2 * i + 1] / 1000, L[2 * i] / 1000]) : null;
+/** Contrôles simples : un degré de vin est entre 5 et 23, un millésime n'est pas dans le futur. */
+export const bonDegre = x => { const v = parseFloat(s(x ?? "").replace(",", ".").replace(/[^\d.]/g, "")); return v >= 5 && v <= 23 ? s(v).replace(".", ",") : ""; };
+export const bonneAnnee = x => n(x) > 1850 && n(x) <= new Date().getFullYear() ? n(x) : 0;
+/** Goût du vin : consigne et format, les mêmes partout. L'appli ne garde que les mots des listes. */
+const GOUT = c => { const L = listes(c); return `gout : ce vin à la dégustation, avec seulement les mots de ces listes. douceur : ${L.d.join(", ")}. corps : ${L.p.join(", ")}. style, trois au plus : ${L.m.join(", ")}. aromes, quatre au plus, dans l'ordre d'importance : ${L.a.map(x => `« ${x} »`).join(", ")}. Vide pour ce que tu ne sais ni de ce vin ni de son appellation.`; };
+const FGOUT = { type: "OBJECT", required: ["douceur", "corps", "style", "aromes"], properties: { douceur: { type: "STRING" }, corps: { type: "STRING" }, style: { type: "ARRAY", items: { type: "STRING" } }, aromes: { type: "ARRAY", items: { type: "STRING" } } } };
+const goutDe = g => ({ d: g?.douceur, p: g?.corps, m: g?.style, a: g?.aromes, x: 1 });
+
 export async function lireEtiquette(photo, cle) {
   const T = "STRING", I = "INTEGER";
   const { d } = await demander(LECTURE, cle, {
     contents: [{ parts: [{ inline_data: { mime_type: photo.slice(5, photo.indexOf(";")), data: photo.split(",")[1] } }, {
       text: `Lis l'étiquette de cette bouteille de vin. N'invente rien : laisse vide ce que tu ne lis pas et ne peux pas déduire avec certitude.
 nom : producteur ou château, puis cuvée ou appellation. millesime : l'année imprimée sur l'étiquette ou la bouteille, sinon 0. Ne la devine jamais. region : région viticole courte (Alsace, Loire, Bordeaux...), ou pays si ce n'est pas la France. couleur : inconnue si tu n'es pas sûr. volume_cl : le volume imprimé, sinon 0. appellation (sans les mots « contrôlée » ou « protégée »), cepages, degre (le nombre seul) : seulement s'ils sont imprimés, sinon vide. vigneron : le domaine, le château ou la maison, sinon vide. accords : trois idées de plats, courtes, en français.
-contour : six points du bord de l'étiquette principale, dans cet ordre : coin haut gauche, milieu du bord haut, coin haut droit, coin bas droit, milieu du bord bas, coin bas gauche. Chaque point est donné par y puis x, de 0 à 1000, soit douze nombres.` }] }],
+${CONTOUR}` }] }],
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["nom", "millesime", "couleur", "region", "volume_cl", "appellation", "cepages", "degre", "vigneron", "accords", "contour"], properties: { nom: { type: T }, millesime: { type: I }, couleur: { type: T, enum: [...Object.keys(COUL), "inconnue"] }, region: { type: T }, volume_cl: { type: "NUMBER" }, appellation: { type: T }, cepages: { type: T }, degre: { type: T }, vigneron: { type: T }, accords: { type: "ARRAY", items: { type: T } }, contour: { type: "ARRAY", items: { type: I } } } } }
   }, 12e3);
-  const c = Array.isArray(d.contour) && d.contour.length === 12 ? [0, 1, 2, 3, 4, 5].map(i => [d.contour[2 * i + 1] / 1000, d.contour[2 * i] / 1000]) : null;
-  return { n: s(d.nom || "").trim().slice(0, 160), y: n(d.millesime) > 1850 ? n(d.millesime) : 0, c: COUL[d.couleur] || "", r: s(d.region || "").slice(0, 80), cl: Number(d.volume_cl) > 0 ? Number(d.volume_cl) : 75,
-    tk: { app: s(d.appellation || "").trim().slice(0, 80), cep: s(d.cepages || "").trim().slice(0, 120), deg: s(d.degre || "").trim().slice(0, 20), srv: "", car: "" }, vg: { nom: s(d.vigneron || "").trim().slice(0, 100), com: "", txt: "", url: "" },
-    acc: (d.accords || []).slice(0, 3).map(a => s(a).slice(0, 80)), contour: c };
+  return { n: s(d.nom || "").trim().slice(0, 160), y: bonneAnnee(d.millesime), c: COUL[d.couleur] || "", r: s(d.region || "").slice(0, 80), cl: Number(d.volume_cl) > 0 ? Number(d.volume_cl) : 75,
+    tk: { app: s(d.appellation || "").trim().slice(0, 80), cep: s(d.cepages || "").trim().slice(0, 120), deg: bonDegre(d.degre), srv: "", car: "" }, vg: { nom: s(d.vigneron || "").trim().slice(0, 100), com: "", txt: "", url: "" },
+    acc: (d.accords || []).slice(0, 3).map(a => s(a).slice(0, 80)), contour: contourDe(d.contour) };
 }
 
 /** Étiquette arrière : seulement ce qui y est écrit. */
-export async function lireDos(photo, cle) {
+export async function lireDos(photo, cle, coul = "") {
   const T = "STRING", v = (x, n) => s(x ?? "").trim().slice(0, n);
   const { d } = await demander(LECTURE, cle, {
     contents: [{ parts: [{ inline_data: { mime_type: photo.slice(5, photo.indexOf(";")), data: photo.split(",")[1] } }, {
       text: `Voici l'étiquette arrière d'une bouteille de vin. Relève seulement ce qui y est écrit, en français, et laisse vide tout le reste : n'invente et ne déduis rien.
-cepages. degre : le nombre seul. service : température ou carafage conseillés. garde : la phrase sur la garde ou l'apogée. de et a : premières et dernières années conseillées si des années sont écrites, sinon 0. accords : plats conseillés, trois au plus, courts. texte : ce qui est intéressant sur le vin ou le domaine, en deux phrases courtes, sans publicité. code : les chiffres imprimés sous le code-barres.` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["cepages", "degre", "service", "garde", "de", "a", "accords", "texte", "code"], properties: { cepages: { type: T }, degre: { type: T }, service: { type: T }, garde: { type: T }, de: { type: "INTEGER" }, a: { type: "INTEGER" }, accords: { type: "ARRAY", items: { type: T } }, texte: { type: T }, code: { type: T } } } }
+cepages. degre : le nombre seul. service : température ou carafage conseillés. garde : la phrase sur la garde ou l'apogée. de et a : premières et dernières années conseillées si des années sont écrites, sinon 0. accords : plats conseillés, trois au plus, courts. texte : ce qui est intéressant sur le vin ou le domaine, en deux phrases courtes, sans publicité. aromes : les mots qui décrivent les arômes, la bouche et le style du vin, recopiés tels quels ; pas les plats. douceur : brut, sec, demi-sec, moelleux ou doux, si c'est écrit. code : les chiffres imprimés sous le code-barres. ${CONTOUR}` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["cepages", "degre", "service", "garde", "de", "a", "accords", "texte", "aromes", "douceur", "code", "contour"], properties: { aromes: { type: T }, douceur: { type: T }, contour: { type: "ARRAY", items: { type: "INTEGER" } }, cepages: { type: T }, degre: { type: T }, service: { type: T }, garde: { type: T }, de: { type: "INTEGER" }, a: { type: "INTEGER" }, accords: { type: "ARRAY", items: { type: T } }, texte: { type: T }, code: { type: T } } } }
   }, 15e3);
   const f = n(d.de), t = n(d.a), ok = t > 1950 && t < 2150 && (!f || f <= t);
-  return { dos: { cep: v(d.cepages, 120), deg: v(d.degre, 20), srv: v(d.service, 60), gar: v(d.garde, 160), txt: v(d.texte, 500) }, f: ok ? f || t : 0, t: ok ? t : 0, acc: (Array.isArray(d.accords) ? d.accords : []).slice(0, 3).map(a => v(a, 80)).filter(Boolean), code: v(d.code, 30) };
+  return { contour: contourDe(d.contour), si: duDos(d.aromes, d.douceur, coul), dos: { cep: v(d.cepages, 120), deg: bonDegre(d.degre), srv: v(d.service, 60), gar: v(d.garde, 160), txt: v(d.texte, 500) }, f: ok ? f || t : 0, t: ok ? t : 0, acc: (Array.isArray(d.accords) ? d.accords : []).slice(0, 3).map(a => v(a, 80)).filter(Boolean), code: v(d.code, 30) };
 }
 
 /** Lit les pages trouvées par le relais. Une donnée publiée doit être citée mot pour mot, sinon elle devient une estimation. */
@@ -89,12 +99,13 @@ ${DUREE(w)}
 5. appellation, cepages, service (température), carafage : seulement ce que les extraits disent de cette cuvée, sinon vide. N'invente rien. Deux exceptions : l'appellation peut venir du nom du vin, et si aucun extrait ne donne les cépages, donne ceux habituels de l'appellation. cepages_habituels : true si tu donnes seulement les cépages habituels de l'appellation, faute de connaître ceux de cette cuvée. fiche_source : numéro de l'extrait d'où viennent ces informations, 0 si aucune.
 6. pages_utiles : numéros des extraits qui parlent vraiment de ce vin ou de son domaine et qui ont servi, quatre au plus, liste vide sinon.
 7. vigneron : nom du domaine, du château ou de la maison qui fait ce vin. commune : la sienne. degre : le nombre seul. region : région viticole courte (Alsace, Loire, Bordeaux...). Seulement si un extrait ou le nom du vin le dit, sinon vide.
-8. site_source : numéro de l'extrait qui vient du site officiel du vigneron lui-même, 0 sinon. Jamais un marchand, un guide, un annuaire ou un réseau social.` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["trouve", "source", "citation", "de", "a", "explication", "prix", "prix_source", "prix_citation", "prix_millesime", "appellation", "cepages", "service", "carafage", "fiche_source", "pages_utiles", "vigneron", "commune", "degre", "region", "site_source", "cepages_habituels"], properties: { trouve: { type: "BOOLEAN" }, source: { type: I }, citation: { type: T }, de: { type: I }, a: { type: I }, explication: { type: T }, prix: { type: "NUMBER" }, prix_source: { type: I }, prix_citation: { type: T }, prix_millesime: { type: I }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, fiche_source: { type: I }, pages_utiles: { type: "ARRAY", items: { type: I } }, vigneron: { type: T }, commune: { type: T }, degre: { type: T }, region: { type: T }, site_source: { type: I }, cepages_habituels: { type: "BOOLEAN" } } } }
+8. site_source : numéro de l'extrait qui vient du site officiel du vigneron lui-même, 0 sinon. Jamais un marchand, un guide, un annuaire ou un réseau social.
+9. ${GOUT(w.c)} Appuie-toi d'abord sur l'extrait qui décrit cette cuvée et donne son numéro dans gout_source, 0 si c'est ton avis.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["trouve", "source", "citation", "de", "a", "explication", "prix", "prix_source", "prix_citation", "prix_millesime", "appellation", "cepages", "service", "carafage", "fiche_source", "pages_utiles", "vigneron", "commune", "degre", "region", "site_source", "cepages_habituels", "gout", "gout_source"], properties: { gout: FGOUT, gout_source: { type: I }, trouve: { type: "BOOLEAN" }, source: { type: I }, citation: { type: T }, de: { type: I }, a: { type: I }, explication: { type: T }, prix: { type: "NUMBER" }, prix_source: { type: I }, prix_citation: { type: T }, prix_millesime: { type: I }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, fiche_source: { type: I }, pages_utiles: { type: "ARRAY", items: { type: I } }, vigneron: { type: T }, commune: { type: T }, degre: { type: T }, region: { type: T }, site_source: { type: I }, cepages_habituels: { type: "BOOLEAN" } } } }
   }, 25e3);
   const page = i => L[i - 1] ? { t: L[i - 1].t, u: L[i - 1].u } : null, lus = [...new Set(Array.isArray(d.pages_utiles) ? d.pages_utiles : [])].map(page).filter(Boolean).slice(0, 4);
   const { f, t, tw } = fenetre(w, d), ok = !!(t || tw), web = ok && periodeProuvee(d, L, w.y), P = prixProuve(d, L) ? L[d.prix_source - 1] : null, S = web ? L[d.source - 1] : null;
-  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: v(d.degre, 20), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, te: d.cepages_habituels === true, r: v(d.region, 80), f, t, tw, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: page(d.fiche_source), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
+  return { fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: bonDegre(d.degre), srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: v(d.commune, 80), txt: "", url: siteVigneron(d.site_source, L) }, sav: [] }, si: prouver(goutDe(d.gout), L[d.gout_source - 1], w.c), te: d.cepages_habituels === true, r: v(d.region, 80), f, t, tw, web, src: S ? [{ t: S.t, u: S.u }] : [], prix: P ? d.prix : 0, prixSrc: P, prixAn: P ? anPrix(d, L) : 0, lus, fk: page(d.fiche_source), x: S ? `« ${v(d.citation, 300)} »` : v(d.explication, 400) };
 }
 
 /** Cherche seulement un prix dans les pages du relais. Sans phrase citée mot pour mot, il n'y a pas de prix. */
@@ -116,11 +127,11 @@ export async function estimer(w, cle) {
   const T = "STRING", I = "INTEGER", v = (x, n) => s(x ?? "").trim().slice(0, n);
   const { d } = await demander(AVIS, cle, {
     contents: [{ parts: [{ text: `Donne ton avis de connaisseur sur ce vin : « ${w.n} », ${w.y ? "millésime " + w.y : "sans millésime"}${w.r ? ", " + w.r : ""}${w.c ? `, ${Object.keys(COUL).find(k => COUL[k] === w.c)}` : ""}.
-de et a : première et dernière année conseillées pour le boire, en raisonnant sur ce vin précis : appellation, cépages, place de la cuvée dans la gamme du domaine, réputation du producteur, qualité du millésime, format. N'applique pas une durée unique à toute une couleur ou une région. 0 si tu ne peux pas te prononcer. explication : une phrase en français qui dit sur quoi repose cette estimation, et si tu connais cette cuvée ou seulement son appellation. appellation : telle qu'elle existe pour ce vin (AOC, IGP, Vin de France ou équivalent étranger). cepages : ceux de cette cuvée si tu les connais, sinon ceux habituels de l'appellation. cepages_habituels : true si tu donnes seulement les cépages habituels de l'appellation, faute de connaître ceux de cette cuvée. service (température), carafage. Laisse vide ce dont tu n'es pas sûr. vigneron : le domaine, château ou maison, s'il se lit dans le nom du vin. region : région viticole courte (Alsace, Loire, Bordeaux...). N'invente rien.${DUREE(w)}` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["de", "a", "explication", "appellation", "cepages", "service", "carafage", "vigneron", "region", "cepages_habituels"], properties: { de: { type: I }, a: { type: I }, explication: { type: T }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, vigneron: { type: T }, region: { type: T }, cepages_habituels: { type: "BOOLEAN" } } } }
+de et a : première et dernière année conseillées pour le boire, en raisonnant sur ce vin précis : appellation, cépages, place de la cuvée dans la gamme du domaine, réputation du producteur, qualité du millésime, format. N'applique pas une durée unique à toute une couleur ou une région. 0 si tu ne peux pas te prononcer. explication : une phrase en français qui dit sur quoi repose cette estimation, et si tu connais cette cuvée ou seulement son appellation. appellation : telle qu'elle existe pour ce vin (AOC, IGP, Vin de France ou équivalent étranger). cepages : ceux de cette cuvée si tu les connais, sinon ceux habituels de l'appellation. cepages_habituels : true si tu donnes seulement les cépages habituels de l'appellation, faute de connaître ceux de cette cuvée. service (température), carafage. Laisse vide ce dont tu n'es pas sûr. vigneron : le domaine, château ou maison, s'il se lit dans le nom du vin. region : région viticole courte (Alsace, Loire, Bordeaux...). N'invente rien. ${GOUT(w.c)}${DUREE(w)}` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["de", "a", "explication", "appellation", "cepages", "service", "carafage", "vigneron", "region", "cepages_habituels", "gout"], properties: { gout: FGOUT, de: { type: I }, a: { type: I }, explication: { type: T }, appellation: { type: T }, cepages: { type: T }, service: { type: T }, carafage: { type: T }, vigneron: { type: T }, region: { type: T }, cepages_habituels: { type: "BOOLEAN" } } } }
   }, 25e3);
   const { f, t, tw } = fenetre(w, d);
-  return { te: d.cepages_habituels === true, r: v(d.region, 80), fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: "", srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: "", txt: "", url: "" }, sav: [] }, f, t, tw, web: false, src: [], prix: 0, x: v(d.explication, 400) };
+  return { si: prouver(goutDe(d.gout), null, w.c), te: d.cepages_habituels === true, r: v(d.region, 80), fiche: { tk: { app: v(d.appellation, 80), cep: v(d.cepages, 120), deg: "", srv: v(d.service, 30), car: v(d.carafage, 80) }, vg: { nom: v(d.vigneron, 100), com: "", txt: "", url: "" }, sav: [] }, f, t, tw, web: false, src: [], prix: 0, x: v(d.explication, 400) };
 }
 
 export async function chercher(w, cle) {
@@ -140,7 +151,7 @@ Réponds seulement avec ce JSON : {"trouve": true ou false, "de": année, "a": a
   // Le site n'est retenu que si Google l'a réellement consulté pour répondre.
   const hote = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } }, consultes = (g?.groundingChunks || []).map(c => String(c.web?.title || "").toLowerCase().replace(/^www\./, ""));
   const site = /^https?:\/\//.test(d.site || "") ? s(d.site).replace(/^http:/, "https:") : "", v = x => s(x ?? "").trim();
-  const fiche = { tk: { app: v(d.appellation), cep: v(d.cepages), deg: v(d.degre), srv: v(d.service), car: v(d.carafage) }, vg: { nom: v(d.vigneron), com: v(d.commune), txt: v(d.presentation), url: hote(site) && consultes.includes(hote(site)) ? site : "" }, sav: (Array.isArray(d.savoir) ? d.savoir : []).map(v).filter(Boolean) };
+  const fiche = { tk: { app: v(d.appellation), cep: v(d.cepages), deg: bonDegre(d.degre), srv: v(d.service), car: v(d.carafage) }, vg: { nom: v(d.vigneron), com: v(d.commune), txt: v(d.presentation), url: hote(site) && consultes.includes(hote(site)) ? site : "" }, sav: (Array.isArray(d.savoir) ? d.savoir : []).map(v).filter(Boolean) };
   const { f, t, tw } = fenetre(w, d);
   return { fiche, f, t, tw, web: d.trouve === true && src.length > 0, src, prix: src.length && Number(d.prix) > 0 && Number(d.prix) < 1e5 ? Number(d.prix) : 0, x: s(d.explication || "").slice(0, 400) };
 }
@@ -156,6 +167,24 @@ Quel vin porte ce code-barres ? nom : producteur puis cuvée ou appellation, ave
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["nom", "couleur", "source"], properties: { nom: { type: T }, couleur: { type: T, enum: [...Object.keys(COUL), "inconnue"] }, source: { type: "INTEGER" } } } }
   }, 15e3);
   return { n: s(d.nom || "").trim().slice(0, 160), c: COUL[d.couleur] || "", p: L[n(d.source) - 1] || null };
+}
+
+/** Où est l'étiquette sur cette photo ? Sert à recadrer une photo du dos déjà gardée. */
+export async function situer(photo, cle) {
+  const { d } = await demander(LECTURE, cle, { contents: [{ parts: [{ inline_data: { mime_type: photo.slice(5, photo.indexOf(";")), data: photo.split(",")[1] } }, { text: "Voici le dos d'une bouteille de vin. " + CONTOUR }] }], generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["contour"], properties: { contour: { type: "ARRAY", items: { type: "INTEGER" } } } } } }, 12e3);
+  return contourDe(d.contour);
+}
+
+/** Goût de plusieurs vins en une seule demande, dans l'ordre reçu. Un avis de l'IA, sans page consultée. */
+export async function decrire(vins, cle) {
+  const { d } = await demander(LECTURE, cle, {
+    contents: [{ parts: [{ text: `Pour chaque vin numéroté, décris-le à la dégustation.
+${[...new Set(vins.map(w => w.c))].map(c => `Pour un vin de couleur « ${Object.keys(COUL).find(k => COUL[k] === c)} », ${GOUT(c)}`).join("\n")}
+
+${vins.map((w, i) => `${i + 1}. ${w.n}${w.y ? ", " + w.y : ""}${w.tk?.app || w.r ? ", " + (w.tk?.app || w.r) : ""}, ${Object.keys(COUL).find(k => COUL[k] === w.c)}`).join("\n")}` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["vins"], properties: { vins: { type: "ARRAY", items: { type: "OBJECT", required: ["numero", "gout"], properties: { numero: { type: "INTEGER" }, gout: FGOUT } } } } } }
+  }, 45e3);
+  const R = vins.map(() => null); for (const x of Array.isArray(d.vins) ? d.vins : []) { const w = vins[x?.numero - 1]; if (w) R[x.numero - 1] = prouver(goutDe(x.gout), null, w.c); } return R;
 }
 
 /** Trois idées de repas pour finir ce vin à temps. */

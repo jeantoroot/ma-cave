@@ -1,5 +1,6 @@
 // État de la cave. Chaque fiche porte `u`, sa date de modification : la fusion
 // entre deux téléphones garde, fiche par fiche, la version la plus récente.
+import { bonProfil, profil } from "./profil.js";
 export const TABLES = ["vins", "bts", "cas", "reg"];
 export const vide = () => ({ v: 1, vins: {}, bts: {}, cas: {}, reg: {} });
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -45,9 +46,9 @@ function propre(t, id, r) {
   if (r.del) { return { id, del: 1, u }; }
   const g = t === "vins" ? garde(r) : null;
   if (t === "vins") return {
-    // tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos.
-    // Ces champs, « te » (cépages estimés), « ta » (mots personnels), « sp » (à ne pas réunir avec ses autres millésimes) et « no » (note personnelle) se placent avant « n », dans l'ordre inverse de l'alphabet : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
-    id, u, ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(r.sp ? { sp: 1 } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
+    // tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos (tp : recadrée).
+    // Ces champs, « te » (cépages estimés), « ta » (mots personnels), « sp » (à ne pas réunir avec ses autres millésimes), « si » (goût, voir profil.js) et « no » (note personnelle) se placent avant « n », dans l'ordre inverse de l'alphabet : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
+    id, u, ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(r.tp && imageSure(r.to) ? { tp: 1 } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(r.sp ? { sp: 1 } : {}), ...(r.si ? { si: bonProfil(r.si, r.c) } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
     f: g.f, t: g.t, fe: g.fe ?? (["moi", "web", "est", "dos"].includes(r.fe) ? r.fe : ""), fx: g.fx ?? txt(r.fx, 400),
     fs: (Array.isArray(r.fs) ? r.fs : []).slice(0, 6).map(s => ({ t: txt(s?.t, 120), u: lien(s?.u) })).filter(s => s.u),
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
@@ -136,11 +137,11 @@ export function reunir(vins) {
 }
 
 export function csv(C) {
-  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Mes mots", "Ma note", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];
+  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Douceur", "Corps", "Style", "Arômes", "Mes mots", "Ma note", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, w.ta?.join(", "), w.no, w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }
@@ -152,7 +153,7 @@ export function completer(etat, brut) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
     for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || w.u === 1 && k !== "b")) n[k] = x[k]; // u = 1 : fiche importée, jamais retouchée
     if (x.ph && !w.ph) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // image trouvée en ligne : jamais à la place d'une photo
-    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.ta && !w.ta) n.ta = x.ta; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
+    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
     // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.
     if (x.tk.cep && (!w.tk?.cep || w.te && !x.te)) { n.tk = { ...n.tk, cep: x.tk.cep }; n.te = x.te; }
     const vides = (a, b) => Object.fromEntries(Object.keys(b).map(k => [k, a?.[k] || b[k]])), change = (a, b) => Object.keys(b).some(k => b[k] !== (a?.[k] || "")), tk = vides(n.tk, x.tk), vg = vides(n.vg, x.vg);
@@ -167,13 +168,18 @@ export function completer(etat, brut) {
 }
 
 const nu = s => norm(s).replace(/\b(aoc|aop|igp|appellation|controlee|protegee|d'origine)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+const GOUT = { gd: "d", gp: "p", gm: "m", ga: "a" };
 /** Valeurs d'un champ qui peuvent servir de filtre. Les cépages sont séparés, sans leur pourcentage. */
 export function valeursDe(w, k) {
-  if (k === "ta") return w.ta || [];
+  if (k === "ta") return w.ta || []; if (k === "c") return w.c ? [w.c] : [];
+  if (GOUT[k]) return [].concat(profil(w)[GOUT[k]]).filter(Boolean);
   const v = { r: w.r, app: w.tk?.app, vn: w.vg?.nom, cep: w.tk?.cep }[k]; if (!v) return [];
   return (k === "cep" ? v.split(/,|;|\/|\+| et /) : [v]).map(x => (k === "cep" ? x.replace(/\(.*?\)|\d+(?:[.,]\d+)?\s*%?/g, "") : x).trim()).filter(Boolean);
 }
-export const memeValeur = (w, k, v) => valeursDe(w, k).some(x => k === "ta" ? norm(x) === norm(v) : nu(x) === nu(v));
+export const memeValeur = (w, k, v) => valeursDe(w, k).some(x => k === "ta" || k === "c" || GOUT[k] ? norm(x) === norm(v) : nu(x) === nu(v));
+
+/** Plusieurs critères : l'un ou l'autre dans un même groupe, tous les groupes à la fois. sauf : groupe laissé de côté. */
+export const repond = (w, L, sauf) => [...new Set(L.map(x => x.k))].every(k => k === sauf || L.some(x => x.k === k && memeValeur(w, k, x.v)));
 
 /** Reprend ce que d'autres fiches de la cave savent déjà : le vigneron et sa région, la région d'une appellation.
     Jamais les cépages, l'apogée ou le prix, qui changent selon la cuvée et l'année. */
