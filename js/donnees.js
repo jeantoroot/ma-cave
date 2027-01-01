@@ -40,6 +40,12 @@ function garde(r) {
   if (!ok) return { f: nb(r.f, 2300), t: nb(r.t, 2300) }; if (y) return { f: 0, t: 0, fe: "", fx: "" };
   const an = d ? new Date(d).getFullYear() : 0; return { tw: G, f: an && an + G[0], t: an && an + G[1] };
 }
+/** Réservation d'une bouteille, voir reservations.js. Annulée, elle ne garde que son numéro de fichier. */
+export function resaSure(x) {
+  const i = /^[\w:.-]{1,80}$/.test(x?.i || "") ? x.i : ""; if (!x) return null; if (x.n) return i ? { i, n: 1 } : null;
+  const d = /^\d{4}-\d\d-\d\d$/.test(x.d || "") && !isNaN(Date.parse(x.d)) ? x.d : "", o = txt(x.o, 60).trim(), t = txt(x.t, 400).trim();
+  return o || d || t ? { o, d, t, ...(i ? { i } : {}), ...(x.m ? { m: 1 } : {}) } : null;
+}
 const primesSures = L => (Array.isArray(L) ? L : []).slice(0, 4).map(p => ({ d: txt(p?.d, 40).trim(), s: txt(p?.s, 80).trim(), u: lien(p?.u) })).filter(p => p.d && p.s && p.u);
 const questionsSures = L => (Array.isArray(L) ? L : []).slice(-8).map(q => ({ k: q?.k, v: txt(q?.v, 120).trim(), t: txt(q?.t, 120), u: lien(q?.u), ...(q?.non ? { non: 1 } : {}) })).filter(q => ["app", "cep", "deg", "vn", "r"].includes(q.k) && q.v);
 /** Prix en ligne des recherches précédentes, pour suivre leur évolution. */
@@ -59,7 +65,8 @@ function propre(t, id, r) {
     acc: (Array.isArray(r.acc) ? r.acc : []).slice(0, 9).map(a => txt(a, 80)),
     tk: fiche(r.tk, { app: 80, cep: 120, deg: 20, srv: 30, car: 80 }), vg: { ...fiche(r.vg, { nom: 100, com: 80, txt: 600 }), url: lien(r.vg?.url) }, sav: (Array.isArray(r.sav) ? r.sav : []).slice(0, 3).map(a => txt(a, 300)).filter(Boolean), fo: ["web", "est"].includes(r.fo) ? r.fo : "", fw: nb(r.fw, 1e14), ...(lien(r.fk?.u) ? { fk: { t: txt(r.fk.t, 120), u: lien(r.fk.u) } } : {}),
     ph: imageSure(r.ph), pf: r.pf ? 1 : 0, pw: r.pw && lien(r.pw.u) ? { t: txt(r.pw.t, 120), u: lien(r.pw.u), y: nb(r.pw.y, 2200) } : null, ean: (Array.isArray(r.ean) ? r.ean : []).map(String).filter(c => /^\d{13}$/.test(c)).slice(0, 6), dos: fiche(r.dos, { cep: 120, deg: 20, srv: 60, gar: 160, txt: 500 }), todo: r.todo ? 1 : 0 };
-  if (t === "bts") return { id, u, w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
+  // « xr » (réservation) se place avant « w », pour la même raison.
+  if (t === "bts") return { id, u, ...(resaSure(r.xr) ? { xr: resaSure(r.xr) } : {}), w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
     s: r.s ? { d: nb(r.s.d, 1e14) || 1, w: txt(r.s.w, 30), n: Math.min(5, nb(r.s.n)), o: txt(r.s.o, 40), p: txt(r.s.p, 80), c: txt(r.s.c, 600), ...(["jeune", "point", "tard"].includes(r.s.q) ? { q: r.s.q } : {}), ...(r.s.z ? { z: 1 } : {}) } : null };
   if (t === "cas") return { id, u, ...(r.zone ? { zone: 1 } : {}), n: txt(r.n, 40), cols: Math.min(14, Math.ceil(nb(r.cols))) || 6, rows: Math.min(20, Math.ceil(nb(r.rows))) || 3,
     mat: ["metal", "plastique", "bois"].includes(r.mat) ? r.mat : "metal", x: nb(r.x, 200), y: nb(r.y, 200), th: (Array.isArray(r.th) ? r.th : []).slice(0, 20).map(t => txt(t, 10)) };
@@ -148,7 +155,7 @@ export function csv(C) {
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, w.rv, provenance(w), w.rp ? "oui" : "", w.rc ? "oui" : "", (w.or || []).map(p => p.d + ", " + p.s).join(" ; "), w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, b.xr && !b.xr.n ? [b.xr.o, b.xr.d, b.xr.t].filter(Boolean).join(", ") : "", provenance(w), w.rp ? "oui" : "", w.rc ? "oui" : "", (w.or || []).map(p => p.d + ", " + p.s).join(" ; "), w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }
@@ -173,6 +180,7 @@ export function completer(etat, brut) {
     if (!n.sav?.length && x.sav.length) n.sav = x.sav;
     const neufs = (x.h || []).filter(p => !(n.h || []).some(q => q.d === p.d && q.s === p.s || q.u && q.u === p.u && q.v === p.v)); if (neufs.length) n.h = [...(n.h || []), ...neufs].sort((a, b) => a.d - b.d);
     if (!n.fs.length) n.fs = x.fs;
+    if (x.px?.u && !(w.px?.v && w.px.d >= x.px.d)) Object.assign(n, { px: nouveauPrix(w, x.px), pd: Math.max(w.pd || 0, x.px.d) }); // prix en ligne : à part, jamais devant un prix noté
     if (x.t && !["moi", "web", "dos"].includes(w.fe) && (!w.t || x.fe === "web")) Object.assign(n, { f: x.f, t: x.t, fe: x.fe, fx: x.fx, fs: x.fs });
     if (JSON.stringify(n) !== JSON.stringify(w)) R.push(["vins", n]);
   }
