@@ -204,3 +204,4 @@ nav .cam i{width:24px;height:24px;margin:0;background:none;box-shadow:none;color
 .bref{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;margin:10px 0 0;max-width:560px}.bref div{display:flex;flex-direction:column-reverse}.bref dd{margin:0;font:700 1.75rem/1.1 Gabarito,Figtree,sans-serif;white-space:nowrap}.bref dt{font-size:.875rem;color:var(--soft);font-weight:400}
 [data-v=accueil] .pick{color:var(--ink)}[data-v=accueil] .pick span{color:var(--soft)}[data-v=accueil] .pick svg{height:170px}
 @media(min-width:900px){.porte{padding-left:28px}}
+.vu{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;background:var(--lime);color:#2a0a18;border-radius:16px;padding:12px 14px;margin:4px 0 14px}.vu svg{width:24px;height:24px}.hero .vu p,.hero .vu button.txt{color:inherit}.hero .vu+.fiche{margin-top:0}.vu+.fiche>div{padding-top:0}.vu.non{background:#fff}.vu .liens{display:flex;flex-wrap:wrap;gap:0 20px}
