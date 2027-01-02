@@ -182,7 +182,7 @@ export function completer(etat, brut) {
       if (x.ph && (!w.ph || w.pw)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: null }); if (x.to && !w.to) Object.assign(n, { to: x.to, tp: x.tp });
       n.ean = [...new Set([...w.ean, ...x.ean])]; if (x.qr && !w.qr) n.qr = x.qr;
     }
-    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => p.u ? q.u === p.u : q.d === p.d && q.s === p.s))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.ra && !n.y && !w.ra) n.ra = x.ra; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
+    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => p.u ? q.u === p.u : q.d === p.d && q.s === p.s))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.ra && !n.y && !w.ra) n.ra = x.ra; if (x.to && !w.to) n.to = x.to;
     // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.
     if (x.tk.cep && (!w.tk?.cep || w.te && !x.te)) { n.tk = { ...n.tk, cep: x.tk.cep }; n.te = x.te; }
     const vides = (a, b) => Object.fromEntries(Object.keys(b).map(k => [k, a?.[k] || b[k]])), change = (a, b) => Object.keys(b).some(k => b[k] !== (a?.[k] || "")), tk = vides(n.tk, x.tk), vg = vides(n.vg, x.vg);
@@ -192,7 +192,14 @@ export function completer(etat, brut) {
     if (!n.fs.length) n.fs = x.fs;
     if (x.px?.u && !(w.px?.v && w.px.d >= x.px.d)) Object.assign(n, { px: nouveauPrix(w, x.px), pd: Math.max(w.pd || 0, x.px.d) }); // prix en ligne : à part, jamais devant un prix noté
     // L'étiquette l'emporte sur une page, une page sur une estimation. Sa période à lui ne change jamais.
-    if (x.t && !(x.fe === "dos" ? ["moi", "dos"] : ["moi", "web", "dos"]).includes(w.fe) && (!w.t || ["web", "dos"].includes(x.fe))) Object.assign(n, { f: x.f, t: x.t, fe: x.fe, fx: x.fx, fs: x.fs });
+    // Une estimation ne remplace une estimation que si elle a été cherchée (pages lues ou date fw). « rev » : période publiée revue et corrigée.
+    const rang = { web: 1, dos: 2, moi: 3 }, X = rang[x.fe] || 0, W = rang[w.fe] || 0, a = !!(w.t || w.tw), b = !!(x.t || x.tw), plusVieux = w.fw && x.fw && x.fw < w.fw, memeAn = !x.y || !n.y || x.y === n.y;
+    if (memeAn && !(x.tw && n.y)) {
+      if (b && !(plusVieux && X === W) && (!a || X > W && W < 2 || X === W && (X === 0 && (x.fs.length || x.fw) || X === 1 && brut.vins[x.id].rev === 1))) { Object.assign(n, { f: x.f, t: x.t, tw: x.tw, fe: x.fe || "est", fx: x.fx, fs: x.fs }); if (!x.tw) delete n.tw; }
+      else if (!b && x.fw && x.fx && !W && !plusVieux) { Object.assign(n, { f: 0, t: 0, fe: "", fx: x.fx, fs: x.fs }); delete n.tw; } // cherché, rien de sûr : la case redevient vide
+      else if (b && x.fe === "web" && w.fe === "moi" && x.t && (x.f !== w.f || x.t !== w.t)) n.po = { f: x.f, t: x.t, e: "web" }; // la sienne reste, la publiée s'affiche à côté
+      if (x.fw > (w.fw || 0)) n.fw = x.fw;
+    }
     if (JSON.stringify(n) !== JSON.stringify(w)) R.push(["vins", n]);
   }
   return R;
@@ -212,7 +219,7 @@ export function corrections(etat, K) {
     if (nb(k.cl) && nb(k.cl) !== n.cl) { dire("cl", n.cl && n.cl + " cl", nb(k.cl) + " cl"); n.cl = nb(k.cl); }
     const y = "y" in k ? nb(k.y, 2200) : k.tz ? 0 : w.y; if (y !== w.y || k.tz && !w.tz) {
       dire("y", w.y || (w.tz ? "sans millésime" : ""), y || "sans millésime"); n.y = y; n.tz = y ? 0 : 1;
-      if (!["moi", "dos"].includes(w.fe)) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [], po: null }); Object.assign(n, { px: null, pd: 0, od: 0, h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) });
+      n.fw = 0; if (!["moi", "dos"].includes(w.fe)) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [], po: null }); Object.assign(n, { px: null, pd: 0, od: 0, h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) });
     }
     if (L.length) { V[id] = n; T.push(...L.map(l => `${n.n}. ${l}`)); }
   } return { V, T };
