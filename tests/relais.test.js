@@ -14,7 +14,7 @@ test("le script ne répond qu'avec le bon jeton", () => { const r = relais(); as
 test("clé rangée dans le script, puis recherche", () => {
   const r = relais(); assert.equal(r.dit({ j: J, a: "vin", n: "X" }).erreur, "cle"); assert.equal(r.dit({ j: J, a: "cle", cle: "nimporte" }).erreur, "cle"); assert.equal(r.dit({ j: J, a: "cle", cle: "tvly-abcdefghijkl" }).ok, 1); assert.equal(r.props.TAVILY, "tvly-abcdefghijkl");
   r.appels.length = 0; const d = r.dit({ j: J, a: "vin", n: "Le \"Puy\"  Emilien", y: 2011 }); assert.equal(d.L.length, 1); assert.equal(r.appels.length, 3); assert.ok(JSON.parse(r.appels[2].payload).include_domains.includes("hachette-vins.com")); assert.equal(JSON.parse(r.appels[0].payload).query, "Le Puy Emilien 2011 apogée garde à boire"); assert.ok(!JSON.stringify(d).includes("tvly"));
-  r.props.COMPTE = "2026-12-24 150"; assert.equal(r.dit({ j: J, a: "vin", n: "X" }).erreur, "jour");
+  r.props.COMPTE = "2026-12-24 300"; assert.equal(r.dit({ j: J, a: "vin", n: "X" }).erreur, "jour");
 });
 test("les refus de Tavily sont distingués", () => { for (const [s, e] of [[401, "cle"], [429, "minute"], [432, "mois"], [500, "panne"]]) { const r = relais(s); r.props.TAVILY = "tvly-x"; assert.equal(r.dit({ j: J, a: "vin", n: "X" }).erreur, e); } });
 test("adresse du relais contrôlée", () => { assert.equal(lireRelais(U + " " + J).jeton, J); assert.equal(lireRelais("https://mechant.fr/macros/s/AKfycbx_0123456789abcdefghij/exec " + J), null); assert.equal(lireRelais(""), null); });

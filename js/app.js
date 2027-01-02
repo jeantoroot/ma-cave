@@ -23,6 +23,7 @@ import { suggerer } from "./rangement.js";
 import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
 import { lireRelais, nouveauJeton, script, appeler, pages, pageQr, versionScript, VERSION_SCRIPT, PANNES } from "./relais.js";
+import { rassembler } from "./collecte.js";
 import { nettoyer, parleDe } from "./memevin.js";
 import * as resas from "./reservations.js";
 import { deduire, socle } from "./appellations.js";
@@ -393,10 +394,11 @@ async function completer(id, vues, auto) {
   const conf = vues || auto === 2 ? null : lireRelais(etat.reg.rl?.v); let r, panne = "", code = "", primes = null;
   // Relais d'abord. Sinon, recherche de Google si la clé y a droit (refus retenu un mois). Sinon, avis de l'IA.
   if (vues) { r = await synthese(w, vues, cle()); if (!r.web) Object.assign(r, { f: 0, t: 0, tw: null }); if (r.te) r.fiche.tk.cep = ""; if (!r.fk) Object.assign(r, { si: null, r: "", fiche: { tk: { app: "", cep: "", deg: "", srv: "", car: "" }, vg: { nom: "", com: "", txt: "", url: "" }, sav: [] } }); r.lus = []; }
-  else if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; if (auto && (w.t || w.tw)) throw e; panne = PANNES[e.relais] || PANNES.panne; code = e.relais === "jour" ? "jourRelais" : e.relais || "panne"; } if (L?.v) primes = primesDans(w, L); if (L?.length) r = await synthese(w, L, cle()); }
+  else if (conf) { let L; try { L = await rassembler(conf, w, await verifierScript(), { jours: auto ? 30 : 1 }); } catch (e) { if (e.message !== "relais") throw e; e.dite = PANNES[e.relais] || PANNES.panne; if (auto && (w.t || w.tw)) throw e; panne = PANNES[e.relais] || PANNES.panne; code = e.relais === "jour" ? "jourRelais" : e.relais || "panne"; } if (L?.v) primes = primesDans(w, L); if (L?.length) try { r = await synthese(w, L, cle()); } catch (e) { const a = C.vin(id); /* déjà prouvées sans l'IA : elles restent */ if (a && primes) C.poser([["vins", { ...a, or: joindre(a.or, primes), od: Date.now() }]]); throw e; } }
   else if (auto !== 2 && !(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
   r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
   if (r.si) n.si = fondre(a.si, r.si, n.c || a.c); if (primes) Object.assign(n, { or: joindre(a.or, primes), od: Date.now() });
+  if (r.avis) n.oa = r.avis;
   if (r.vu && r.fk) n.qs = questions(a, r.vu, r.fk); // une contradiction devient une question, jamais un remplacement
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
   if (!n.r && r.r) n.r = r.r;
@@ -421,7 +423,7 @@ async function completer(id, vues, auto) {
     Les médailles viennent seulement des sites des concours et des guides, sans IA. */
 async function chercherCote(id, prix = true, primes = false) {
   const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!conf || prix && !cle() || !w) return null;
-  let L; try { L = await pages(conf, w, prix && primes ? "cote" : prix ? "prix" : "primes"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
+  let L; try { const v = await verifierScript(); L = v >= 4 ? await rassembler(conf, w, v, { jours: prix ? 1 : 30 }) : await pages(conf, w, prix && primes ? "cote" : prix ? "prix" : "primes"); } catch (e) { if (e.message === "relais") e.dite = PANNES[e.relais] || PANNES.panne; throw e; }
   // Les médailles sont gardées avant de demander le prix à l'IA : si elle est occupée, cette partie n'est pas refaite.
   let a = C.vin(id), m = 0; if (a && primes && L.v) { const or = joindre(a.or, primesDans(w, L)); m = or.length - (a.or || []).length; C.poser([["vins", { ...a, od: Date.now(), or }]]); }
   if (!prix) return { m }; const p = L.length ? await prixDansPages(w, L, cle()) : null; a = C.vin(id); if (!a) return null;
@@ -1027,14 +1029,14 @@ const A = {
     const M = LOTS[d.quoi || "reste"], ids = C.vins().filter(w => { const q = M(w); return q.prix || q.primes; }).map(w => w.id); L.n = ids.length; dessiner(); let x = null, rate = 0;
     for (let k = 0; k < ids.length; k++) {
       if (E.lotP !== L) return; L.i = k + 1; pastille(); const w = C.vin(ids[k]), q = w ? M(w) : {};
-      try { if (q.prix || q.primes) { const r = await chercherCote(ids[k], q.prix, q.primes); if (r?.p) L.ok++; if (r?.m) L.m++; pastille(); } rate = 0; }
+      try { if (q.prix || q.primes) { const n = w.or?.length || 0, tout = cle() && aChercher(w.id), r = tout ? await completer(w.id, null, 1) : await chercherCote(w.id, q.prix, q.primes); if (r?.panne) throw Object.assign(new Error("relais"), { relais: r.code, dite: r.panne }); /* période pas encore cherchée : tout en une fois */ if (tout ? C.vin(w.id)?.px?.u && C.vin(w.id).px.u !== w.px?.u : r?.p) L.ok++; if (tout ? (C.vin(w.id)?.or?.length || 0) > n : r?.m) L.m++; pastille(); } rate = 0; }
       catch (e) { if ((e.message === "minute" || e.relais === "minute") && rate < 3) { rate++; k--; await attendre(Math.min(90, e.attente || 60) * 1e3); continue; } if (e.message !== "ia") { x = e; break; } }
       if (L.i < L.n) await attendre(q.prix ? 5000 : 1200);
     }
     if (E.lotP !== L) return; E.lotP = null; if (!saisie()) dessiner(); const bilan = `${L.ok ? `${L.ok} prix trouvé${L.ok > 1 ? "s" : ""}` : "Aucun prix fiable trouvé"}${E.scriptV ? `, ${L.m ? `${pl(L.m, "vin")} avec une nouvelle médaille ou étoile` : "aucune nouvelle médaille prouvée"}` : ""}.`;
     if (x?.dite) dit(`${x.dite} ${bilan} Tu pourras reprendre plus tard.`); else if (x) expliquer(x, () => A.lotPrix(d)); else dit("Recherche terminée. " + bilan);
   },
-  async verifierScript() { await verifierScript(1); garderReglages({ qrApres: 0 }); lireQrs(); dit(E.scriptV >= VERSION_SCRIPT ? "Ton script est à jour : prix, médailles et pages des QR codes." : E.scriptV != null ? "C'est encore l'ancien script. As-tu bien choisi « Nouvelle version » ?" : "Le script ne répond pas. Réessaie dans une minute."); }, stopPrix() { E.lotP = null; dessiner(); },
+  async verifierScript() { await verifierScript(1); garderReglages({ qrApres: 0 }); lireQrs(); dit(E.scriptV >= VERSION_SCRIPT ? "Ton script est à jour. Un vin ne consomme plus qu'une ou deux recherches." : E.scriptV != null ? "C'est encore l'ancien script. As-tu bien choisi « Nouvelle version » ?" : "Le script ne répond pas. Réessaie dans une minute."); }, stopPrix() { E.lotP = null; dessiner(); },
   photoPasse(d) { (E.photosPasse ||= []).push(d.id); E.photosId = ""; dessiner(); }, photoCelle(d) { E.photosId = d.id; dernier = ""; dessiner(); }, photoOk(d) { const { [d.id]: _, ...reste } = R.photosDoute || {}; garderReglages({ photosDoute: reste }); dessiner(); },
   coeur(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, rc: w.rc ? 0 : 1 }]]); dessiner(); $(`[data-a=coeur]`)?.focus(); dit(w.rc ? "Retiré de tes coups de cœur." : "Ajouté à tes coups de cœur.", u); },
   prendreAvis(d) { const w = C.vin(d.id), q = enAttente(w); if (!q) return; const u = C.poser([["vins", corriger(w, q)]]); dessiner(); dit("Fiche corrigée.", u); },
