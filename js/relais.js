@@ -4,8 +4,8 @@
 import { norm } from "./donnees.js";
 import { DOMAINES } from "./primes.js";
 
-/** Version du script. Un script plus ancien ne sait pas chercher les médailles : il faut le recoller. */
-export const VERSION_SCRIPT = 2;
+/** Version du script. 2 : médailles. 3 : page d'un QR code. Un script plus ancien est à recoller. */
+export const VERSION_SCRIPT = 3;
 const FORME = /^(https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+)\/s\/[\w-]{20,200}\/exec) ([a-f0-9]{48})$/;
 export const lireRelais = v => { const m = FORME.exec(v || ""); return m && { url: m[1], jeton: m[2] }; };
 export const nouveauJeton = () => [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -35,6 +35,7 @@ function traiter(d) {
     if (!r.erreur) P.setProperty("TAVILY", cle);
     return r.erreur ? r : { ok: 1 };
   }
+  if (d.a === "page") return page(String(d.u || ""), P);
   const cle = P.getProperty("TAVILY"), nom = String(d.a === "code" ? String(d.n || "").replace(/\\D/g, "") : d.n || "").replace(/["\\s]+/g, " ").trim().slice(0, 160), an = Number(d.y) > 1800 ? " " + Number(d.y) : "";
   if (!cle) return { erreur: "cle" };
   if (!nom) return { erreur: "panne" };
@@ -46,6 +47,17 @@ function traiter(d) {
   const Q = d.a === "prix" ? [prix] : d.a === "cote" ? [prix, primes] : [nom + an + " apogée garde à boire", prix, primes];
   if (d.a === "fiche") Q.push(nom + " vigneron domaine site officiel cépages");
   return chercher(Q, cle);
+}
+
+// La page d'un QR code lu sur une étiquette : son titre et son texte, sans le code.
+function page(u, P) {
+  if (!/^https:\\/\\/[\\w.-]+\\.[a-z]{2,}([\\/?#]\\S*)?$/i.test(u) || u.length > 1000) return { erreur: "panne" };
+  if (!compter(P)) return { erreur: "jour" };
+  const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200 || !/html|text/.test(String(r.getHeaders()["Content-Type"]))) return { ok: 1, t: "", c: "", v: ${VERSION_SCRIPT} };
+  const h = r.getContentText().slice(0, 600000), t = (/<title[^>]*>([\\s\\S]*?)<\\/title>/i.exec(h) || [])[1] || "";
+  const c = h.replace(/<(script|style|svg|noscript)[\\s\\S]*?<\\/\\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim();
+  return { ok: 1, t: t.trim().slice(0, 200), c: c.slice(0, 6000), v: ${VERSION_SCRIPT} };
 }
 
 function compter(P) {
@@ -81,6 +93,8 @@ export async function pages(conf, w, quoi = "vin") {
   const d = await appeler(conf, { a: quoi, n: w.n, y: w.y }), L = (d.L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 24).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
   return Object.assign(L, { v: d.v || 0 });
 }
+/** Titre et texte de la page d'un QR code. Seule son adresse part. */
+export async function pageQr(conf, u) { const d = await appeler(conf, { a: "page", u }), clair = s => new DOMParser().parseFromString(String(s || "").replace(/</g, " "), "text/html").body.textContent.replace(/\s+/g, " ").trim(); return { t: clair(d.t).slice(0, 160), u, c: clair(d.c).slice(0, 6000) }; }
 /** Version du script installé, sans dépenser de recherche. 0 : ancien script. Rien si on ne peut pas savoir. */
 export async function versionScript(conf) { try { return (await appeler(conf, { a: "version" })).v || 0; } catch (e) { return e.relais === "panne" ? 0 : null; } }
 
