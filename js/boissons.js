@@ -95,7 +95,7 @@ export function completerBoisson(w, l, web = false) {
   const V = w.zb.wb?.v || {}, libre = (k, x) => !x || !web && V[k] === String(x);
   const z = l.zb?.g === w.zb.g ? l.zb : {}, n = { ...w, zb: { ...w.zb }, r: w.r || l.r || "", tk: { ...w.tk }, vg: { ...w.vg, nom: l.vg?.nom && libre("vn", w.vg?.nom) ? l.vg.nom : w.vg?.nom || "" } };
   if (l.r && libre("r", w.r)) n.r = l.r;
-  if (z.t && z.t !== "autre" && (n.zb.t === "autre" || libre("t", n.zb.t))) n.zb.t = z.t; for (const k of ["p", "i", "a", "m", "ar"]) if (z[k] && libre(k, n.zb[k])) n.zb[k] = z[k];
+  if (z.t && z.t !== "autre" && (n.zb.t === "autre" || libre("t", n.zb.t))) n.zb.t = z.t; for (const k of ["p", "i", "a", "m", "ar"]) if (z[k] && libre(k, n.zb[k])) n.zb[k] = z[k]; if (!web && z.m && !z.i && V.i && V.i === String(w.zb.i)) delete n.zb.i;
   for (const k of ["deg", "srv"]) n.tk[k] = l.tk?.[k] && libre(k, n.tk[k]) ? l.tk[k] : n.tk[k] || ""; if (w.zb.cs && l.cl && !z.cs) { n.cl = l.cl; delete n.zb.cs; } return n;
 }
 /** Ce qu'une lecture vient d'apporter, en mots, pour le dire. */
