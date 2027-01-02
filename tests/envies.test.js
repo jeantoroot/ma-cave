@@ -26,6 +26,9 @@ test("achetée dans une autre année : la période et le prix de l'ancienne ann�
   const C = cave(["vins", fiche({ f: 2025, t: 2030, fe: "web", px: { v: 15, d: 2, s: "x", u: "https://m.fr/a", y: 2022 } })]), r = acheter(C, C.vin("e"), { y: 2023, b: 12, autreMillesime }); poser(C, r); const w = C.vin("e");
   assert.ok(r.autre); assert.equal(w.y, 2023); assert.equal(w.t, 0); assert.equal(w.px, null); assert.equal(w.b, 12);
 });
+test("achetée dans une autre année : un prix en ligne gardé dans les relevés s'en va aussi, pas ses propres prix", () => {
+  const C = cave(["vins", fiche({ h: [{ d: 1, v: 9, s: "moi" }, { d: 2, v: 15, s: "x", u: "https://m.fr/a" }] })]); poser(C, acheter(C, C.vin("e"), { y: 2023, b: 12, autreMillesime })); assert.deepEqual(C.vin("e").h.map(p => p.v), [9, 12]);
+});
 test("le lot de la bouteille vue en magasin ne suit pas celle qui est achetée", () => {
   let C = cave(["vins", fiche({ nl: ["L22145"] })]); assert.deepEqual(C.vin("e").nl, ["L22145"]); poser(C, acheter(C, C.vin("e"), { autreMillesime })); assert.equal(C.vin("e").nl, undefined);
   C = cave(["vins", fiche({ nl: ["L22145"] })]); poser(C, acheter(C, C.vin("e"), { nl: ["L23001"], autreMillesime })); assert.deepEqual(C.vin("e").nl, ["L23001"]);

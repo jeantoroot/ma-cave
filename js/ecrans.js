@@ -29,7 +29,7 @@ import { aAcheter, comparer, estEnvie } from "./envies.js";
 import { anneePossible } from "./lot.js";
 import { page as pageAide } from "./aide.js";
 
-export const VERSION = "0.71";
+export const VERSION = "0.72";
 export const AN = new Date().getFullYear();
 const ST = { past: ["Sans tarder", "#e0552b"], ok: ["À point", "#6f9a1c"], wait: ["À garder", "#5e6fc4"], unk: ["À préciser", "#83727b"] };
 export const PLATS = { R: ["Viande rouge grillée ou en sauce", "Volaille rôtie", "Fromages à pâte pressée"], B: ["Poisson ou fruits de mer", "Volaille à la crème", "Fromage de chèvre ou comté"], P: ["Grillades et salades", "Cuisine épicée douce", "Tartes salées"], S: ["Apéritif", "Fruits de mer", "Gougères et fromages doux"], D: ["Fromage bleu", "Dessert aux fruits", "Foie gras"], O: ["Cuisine épicée", "Fromages affinés", "Volaille aux épices"] };
@@ -218,7 +218,7 @@ ${pret ? `<button class="btn wide" style="margin:6px 0 8px" data-a="prixCherche"
   /** Où et à quel prix elle a été vue en magasin. */
   const reperage = w => !w.sh ? "" : `${[`le ${jour(w.sh.d)}`, w.sh.m && `chez ${esc(w.sh.m)}`, w.sh.v && `à ${euros(w.sh.v)}`].filter(Boolean).join(", ")}`;
   /** Une bouteille de la liste d'envies, montrée de nouveau : sans doute au retour à la maison. */
-  const vueEnvie = (w, v) => `<div class="vu" role="status">${ic(I.panier)}<div><p><b>Tu l'avais repérée</b> ${reperage(w)}.</p>${v.autre ? `<p class="small">C'était le ${w.y || "même vin, sans année notée"}. Ta photo montre ${v.a.w.y} : c'est cette année qui entrera en cave.</p>` : !v.a.lu && w.y ? `<p class="small">Le code ne dit pas l'année : vérifie que c'est bien ${w.y}.</p>` : ""}<p style="margin-top:10px">Tu l'as achetée ?</p><button class="btn wide fort" style="margin-top:8px" data-a="achete" data-id="${w.id}">Oui, on la met en cave</button><p class="liens"><button class="txt" data-a="vuNon">Ce n'est pas elle</button></p></div></div>`;
+  const vueEnvie = (w, v) => `<div class="vu" role="status">${ic(I.panier)}<div><p><b>Tu l'avais repérée</b> ${reperage(w)}.</p>${v.an ? "" : v.autre ? `<p class="small">C'était le ${w.y || "même vin, sans année notée"}. Ta photo montre ${v.a.w.y} : c'est cette année qui entrera en cave.</p>` : !v.a.lu && w.y ? `<p class="small">Le code ne dit pas l'année : vérifie que c'est bien ${w.y}.</p>` : ""}<p style="margin-top:10px">Tu l'as achetée ?</p>${v.an ? `<form data-f="achat" data-id="${w.id}"><input type="hidden" name="q" value="1"><input type="hidden" name="b" value="${w.sh?.v ? String(w.sh.v).replace(".", ",") : ""}"><label>${w.y ? `Tu avais repéré le ${w.y}. Quelle année as-tu prise ?` : "Quelle année as-tu prise ?"}<input id="vay" name="y" inputmode="numeric" pattern="[0-9]{4}" title="4 chiffres" required></label><button class="btn wide fort" style="margin-top:8px">Oui, on la met en cave</button></form>` : `<button class="btn wide fort" style="margin-top:8px" data-a="achete" data-id="${w.id}">Oui, on la met en cave</button>`}<p class="liens"><button class="txt" data-a="vuNon">Ce n'est pas elle</button>${v.autre || w.zb && !w.y ? "" : `<button class="txt" data-a="vuAn" data-id="${w.id}">Autre millésime</button>`}</p></div></div>`;
   /** Reconnue sur une photo : les photos suivantes se proposent dans le bandeau, sous les yeux, et pas une deuxième fois plus bas. */
   const photosEnHaut = w => E.vu?.id === w.id && !!E.vu.a.lu && !E.vu.autre && !estEnvie(C, w);
   /** Bandeau en haut d'une fiche ouverte par une photo ou un code-barres. */
