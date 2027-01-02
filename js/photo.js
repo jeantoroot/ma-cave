@@ -14,6 +14,12 @@ export function contourValable(P, w, h) {
   return [[hg, hm, hd], [bg, bm, bd]].every(([a, m, b]) => { const d = ecart(a, b), x = b[0] - a[0], y = b[1] - a[1], t = ((m[0] - a[0]) * x + (m[1] - a[1]) * y) / d / d, e = Math.abs((m[0] - a[0]) * y - (m[1] - a[1]) * x) / d; return t > .3 && t < .7 && e < haut * .3; });
 }
 
+/** Dernier recours quand le contour n'est pas crédible : le rectangle droit qui l'entoure. Rien s'il est minuscule ou incomplet. */
+export function enveloppe(P, w, h) {
+  if (!P || P.length !== 6 || P.some(p => p.some(v => !Number.isFinite(v)))) return null; const X = P.map(p => entre(p[0], 0, w)), Y = P.map(p => entre(p[1], 0, h)), a = Math.min(...X), b = Math.max(...X), c = Math.min(...Y), d = Math.max(...Y), m = (a + b) / 2;
+  const R = [[a, c], [m, c], [b, c], [b, d], [m, d], [a, d]]; return b - a >= w * .12 && d - c >= h * .08 && contourValable(R, w, h) ? R : null;
+}
+
 const pli = (p, m, q) => [2 * m[0] - (p[0] + q[0]) / 2, 2 * m[1] - (p[1] + q[1]) / 2], sur = (a, m, b, t) => { const c = pli(a, m, b), u = 1 - t; return [0, 1].map(k => u * u * a[k] + 2 * u * t * c[k] + t * t * b[k]); };
 
 /** Meilleure courbe de degré n (1 ou 2) à travers des points [t, écart, force], sans se laisser tirer par les points faux. Rien si trop peu s'accordent. */

@@ -31,7 +31,7 @@ import { deduire, socle } from "./appellations.js";
 import { chercherProduit, avecCode, nomProuve, vague } from "./codes.js";
 import { depuis, coder, dessinerCarte } from "./carte.js";
 import { exemple } from "./exemple.js";
-import { redresser, redresserAncienne, detouree, contourValable, eclairer } from "./photo.js";
+import { redresser, redresserAncienne, detouree, contourValable, enveloppe, eclairer } from "./photo.js";
 
 const $ = s => document.querySelector(s), attendre = ms => new Promise(r => setTimeout(r, ms));
 const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", plein: "L'espace de stockage Google est plein. La cave reste enregistrée sur ce téléphone.", cadence: "Google reçoit trop de demandes. L'appli réessaiera toute seule.", google: "Google Drive a un problème. L'appli réessaiera toute seule.", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", minute: "Trop de demandes en une minute. Réessaie dans un instant.", jour: "La limite gratuite du jour est atteinte. Elle repart demain matin.", indispo: "Google ne propose pas cette fonction avec ta clé.", panne: "L'IA de Google est surchargée. Réessaie dans quelques minutes.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA a répondu, mais sa réponse est illisible. Réessaie." };
@@ -197,6 +197,14 @@ async function decouper(src, x, y, cote, taille = 480) {
 }
 /** Étiquette détourée à partir du contour vu par l'IA ; rien si ce contour n'est pas crédible. */
 async function decoupe(q, contour, max, lumiere = R.lumiere !== 0) { const p = q.g || q, P = contour?.map(([x, y]) => [x * p.w, y * p.h]); try { return contourValable(P, p.w, p.h) ? await redresser(p.src, P, max, { lumiere }) : ""; } catch { return ""; } }
+/** RÈGLE DES PHOTOS, la même pour toutes les boissons, devant comme derrière, partout dans l'appli : l'étiquette est détourée et redressée.
+    Le contour vu pendant la lecture d'abord, sinon l'IA le cherche seul, sinon un simple recadrage droit autour de l'étiquette. « » si rien n'est trouvé. K : contour retenu. */
+async function etiquetteNette(p, contour, face = "devant", max) {
+  let net = await decoupe(p, contour, max); if (net) return { net, K: contour }; let K = null;
+  if (cle() && navigator.onLine) try { K = await situer(p.src, cle(), face); net = await decoupe(p, K, max); if (net) return { net, K }; } catch { }
+  for (const c of [K, contour]) { const q = p.g || p, R = c && enveloppe(c.map(([x, y]) => [x * q.w, y * q.h]), q.w, q.h), k = R?.map(([x, y]) => [x / q.w, y / q.h]); net = k ? await decoupe(p, k, max) : ""; if (net) return { net, K: k }; }
+  return { net: "", K: null };
+}
 /** Carré simple : autour de l'étiquette si l'IA l'a située, sinon au centre. */
 function carre(p, contour) {
   const m = Math.min(p.w, p.h), X = contour?.map(q => q[0] * p.w), Y = contour?.map(q => q[1] * p.h), a = contour && [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)];
@@ -255,13 +263,13 @@ async function deuxPhotos(p, q) {
 }
 async function photographier(p, p2) {
   let [c] = await codes(await imageDe(p.src)); if (!c && p2) [c] = await codes(await imageDe(p2.src));
-  if (c) { if (parCode(c).length && c !== E.code) return codeLu(c, p2 && { ph: await carre(p), p2 }); E.code = c; chercherCode(c); }
+  if (c) { if (parCode(c).length && c !== E.code) return codeLu(c, p2 && await (async () => { const { net } = await etiquetteNette(p); return { ph: net || await carre(p), pf: !!net, p2 }; })()); E.code = c; chercherCode(c); }
   if (!cle() || !navigator.onLine) return cadrer(p, "", p2);
   const debut = Date.now(), A = E.ajout = { attend: 1, src: p.src, p, p2, code: E.code, w: neuf() }; dessiner();
   try {
     const l = await lireEtiquette(p.src, cle()); if (E.ajout !== A) return;
     if (!l.n && R.codes?.[E.code]?.e === "trouve") Object.assign(l, { n: R.codes[E.code].n, c: l.c || R.codes[E.code].c }); if (!l.n) throw new Error("ia");
-    const secs = Math.max(1, Math.round((Date.now() - debut) / 1000)), brut = await carre(p, l.contour), net = await decoupe(p, l.contour);
+    const secs = Math.max(1, Math.round((Date.now() - debut) / 1000)), brut = await carre(p, l.contour), { net } = await etiquetteNette(p, l.contour);
     await viseFini(A); if (E.ajout !== A) return; const { contour, ...w } = l; Object.assign(A, { attend: 0, lu: 1, secs, brut, net, ph: net || brut, pf: !!net, code: E.code, trouve: ressemblances(l, connus()).map(w => w.id), w: { ...A.w, ...w } }); dernier = "";
     const sur = serie.decider(l, [], connus(), () => 1).w; if (sur && (l.y || A.trouve.length < 2)) { reconnue(sur); if (A.p2) photoDos(A.p2, sur); return; } dessiner(); suiteDos();
   } catch (e) { await viseFini(A); if (E.ajout !== A) return; E.ajout = null; cadrer(p, "", A.p2); expliquer(e, () => { E.cadre = null; aller("ajout"); photographier(p, A.p2); }); }
@@ -272,7 +280,7 @@ async function petite(src) {
   for (const q of [.6, .45, .35, .3]) { c.width = Math.max(1, i.width * k); c.height = Math.max(1, i.height * k); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); r = c.toDataURL("image/webp", q); if (!r.startsWith("data:image/webp")) r = c.toDataURL("image/jpeg", q); if (r.length < 4e4) break; k *= .88; } return r;
 }
 /** Étiquette arrière recadrée le long de ses bords, comme celle de devant. Rien si le contour vu n'est pas crédible. */
-const dosNet = async (p, contour) => { const x = await decoupe(p, contour, 720); return x ? petite(x) : ""; };
+const dosNet = async (p, contour) => { const { net: x } = await etiquetteNette(p, contour, "dos", 720); return x ? petite(x) : ""; };
 /** La fiche avec ce que dit le dos. Un vide est rempli, une contradiction devient une question. */
 function avecDos(w, d, c, net, entier) {
   const n = { ...w, to: net || entier, tp: net ? 1 : 0, ean: [...new Set([...(w.ean || []), ...(c ? [c] : [])])] };
@@ -397,7 +405,7 @@ async function lireEnAttente() {
   if (lecture || !cle() || !navigator.onLine) return; lecture = true;
   try {
     for (const w of C.vins().filter(w => w.todo && w.ph)) {
-      const l = await lireEtiquette(w.ph, cle()), i = new Image(); i.src = w.ph; await i.decode(); const net = await decoupe({ src: w.ph, w: i.width, h: i.height }, l.contour), a = C.vin(w.id); if (!a?.todo) continue;
+      const l = await lireEtiquette(w.ph, cle()), i = new Image(); i.src = w.ph; await i.decode(); const { net } = await etiquetteNette({ src: w.ph, w: i.width, h: i.height }, l.contour), a = C.vin(w.id); if (!a?.todo) continue;
       const d = a.to && l.n ? await lireDos(a.to, cle(), l.c, l.zb) : null; if (!C.vin(w.id)?.todo) continue; // le dos photographié en même temps
       if (!l.n) { C.poser([["vins", { ...a, n: "Étiquette illisible", todo: 0 }]]); continue; }
       const lu = { ...a, n: l.n, y: l.y, c: l.c, r: l.r, cl: l.cl, acc: l.acc, tk: l.tk, vg: l.vg, ...(l.zb ? { zb: l.zb } : {}), ...(net ? { ph: net, pf: 1 } : {}), todo: 0 }; C.poser([["vins", d ? { ...avecDos(lu, d, code13(d.code), "", a.to), tp: a.tp } : lu]]); ficheAuto(w.id); dit("Étiquette lue : " + l.n); if (!saisie()) dessiner();
@@ -550,7 +558,7 @@ async function recadrerFile() {
     for (const { id, prov } of await file()) {
       const p = await photo(id), w = C.vin(id); if (!p || !w || w.ph !== prov) { await retirer(id); continue; }
       let l; try { l = await lireEtiquette(p.src, cle()); } catch (e) { const m = { minute: 1, jour: 180, cle: 60, reseau: 0 }[e.message]; if (m !== undefined) { garderReglages({ photosApres: Date.now() + m * 6e4 }); break; } if (await rate(id) >= 3) await retirer(id); continue; }
-      const net = await decoupe(p, l.contour), brut = net || await carre(p, l.contour), a = C.vin(id); if (a?.ph === prov) {
+      const { net } = await etiquetteNette(p, l.contour), brut = net || await carre(p, l.contour), a = C.vin(id); if (a?.ph === prov) {
         C.poser([["vins", { ...a, ph: brut, pf: net ? 1 : 0, pw: null }]]);
         const S = ressemblances(l, C.vins()), autre = l.n && S.length && !S.some(x => cleVin(x) === cleVin(a)) || l.y && a.y && l.y !== a.y; if (autre) garderReglages({ photosDoute: { ...R.photosDoute, [id]: `${l.n}${l.y ? " " + l.y : ""}` } });
       }
@@ -617,7 +625,7 @@ async function serieDevant(x) {
   const p = await serie.lireCle("p" + x.a); if (!p) { x.e = "doute"; x.C = []; return; }
   const plus = []; if (x.b.length > 1) for (const q of x.b.slice(0, 4)) { const o = await serie.lireCle("p" + q); if (o) plus.push(o.src); } const V = plus.length ? [p.src, ...plus] : p.src;
   let l = await lireEtiquette(V, cle()); if (!l.n) { const m = await lireEtiquette(await eclaircie(p.src), cle()); if (m.n) l = m; } // trop sombre : un deuxième essai, ombres débouchées
-  let K = l.contour, net = await decoupe(p, K); if (!net) try { K = await situer(p.src, cle(), "devant"); net = await decoupe(p, K); } catch { }
+  const { net, K } = await etiquetteNette(p, l.contour);
   const Q = [p]; for (const q of x.b) { const o = await serie.lireCle("p" + q); if (o) Q.push(o); } const qr = await lireQr(Q), med = await photosMedailles(l.med, l.y, [p.src, ...plus]), ph = net || await carre(p, l.contour), autre = net ? await decoupe(p, K, undefined, R.lumiere === 0) : ""; await serie.mettre("r" + x.id, { l, ph, pf: net ? 1 : 0, autre, med, qr });
   E.minis[x.a] = (await miniature({ src: ph })) || ph; await serie.mettre("m" + x.a, E.minis[x.a]); x.r = 0; x.net = net ? 1 : 0; x.lum = net ? R.lumiere === 0 ? 2 : 1 : 0; x.lu = { n: l.n, y: l.y, c: l.c, ...(l.zb ? { g: l.zb.g } : {}) }; const d = serie.decider(l, x.c, connus(), id => C.enCave(id).length); if (x.e !== "att" || !E.serie?.L.includes(x)) return; x.C = d.L; if (d.w) await serieEst(x, d.w); else x.e = "doute";
 }
@@ -1004,7 +1012,7 @@ const A = {
   entierDos() { const A = E.ajout; if (!A?.dosV) return; garderForm(); const net = !A.w.tp; A.w = { ...A.w, to: net ? A.dosV.net : A.dosV.entier, tp: net ? 1 : 0 }; dessiner(); },
   async recadrerDos(d) {
     const w = C.vin(d.id); if (!w?.to || E.dosLit) return; if (!cle() || !navigator.onLine) return dit("Le recadrage a besoin du réseau et de la lecture d'étiquettes."); E.dosLit = d.id; dessiner(); let net = "", x = null;
-    try { const i = await imageDe(w.to); net = await dosNet({ src: w.to, w: i.width, h: i.height }, await situer(w.to, cle())); } catch (e) { x = e; }
+    try { const i = await imageDe(w.to); net = await dosNet({ src: w.to, w: i.width, h: i.height }); } catch (e) { x = e; }
     E.dosLit = ""; const a = C.vin(d.id), u = net && a?.to === w.to ? C.poser([["vins", { ...a, to: net, tp: 1 }]]) : null; dessiner(); if (x) return expliquer(x, () => A.recadrerDos(d)); dit(u ? "Photo recadrée." : "Je n'ai pas trouvé les bords de l'étiquette. La photo reste entière.", u || undefined);
   },
   /** Dos déjà photographié, jamais lu comme celui d'une bière : on lit la photo gardée, sans la refaire. */
@@ -1059,9 +1067,9 @@ const A = {
   autrePhoto() { const a = E.ajout; a.pf = !a.pf; a.ph = a.pf ? a.net : a.brut; const f = $("form[data-f=ajout]"); if (f) noter(f); dessiner(); },
   async cadrerSeul() {
     const c = E.cadre; if (!c || c.attend) return; c.attend = 1; dessiner(); let ph = "", m = "Je n'ai pas trouvé le bord de l'étiquette. Cadre-la à la main.";
-    try { ph = await decoupe(c, (await lireEtiquette(c.src, cle())).contour); } catch (e) { m = ""; expliquer(e, () => A.cadrerSeul()); }
+    try { ph = (await etiquetteNette(c)).net; } catch (e) { m = ""; expliquer(e, () => A.cadrerSeul()); }
     if (E.cadre !== c) return; c.attend = 0; if (!ph) { dessiner(); return dit(m); }
-    E.cadre = null; if (c.id === "ajout") Object.assign(E.ajout, { ph, net: ph, brut: E.ajout.brut || E.ajout.ph, pf: true }); else C.poser([["vins", { ...C.vin(c.id), ph, pf: 1, pw: null }]]); history.back();
+    E.cadre = null; if (c.id === "ajout") Object.assign(E.ajout, { ph, net: ph, brut: E.ajout.brut || E.ajout.ph, pf: true }); else { const u = C.poser([["vins", { ...C.vin(c.id), ph, pf: 1, pw: null }]]); dit("Étiquette détourée et enregistrée.", u); } history.back();
   },
   prixIa(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, px: null, h: [...w.h, { d: Date.now(), v: w.px.v, s: (w.px.y && w.px.y !== w.y ? `Millésime ${w.px.y}, ` : "") + (w.px.s || "page en ligne").slice(0, 60), u: w.px.u }] }]]); dessiner(); dit("Prix ajouté à tes relevés.", u); }, prixNon(d) { const u = C.poser([["vins", { ...C.vin(d.id), px: null, pd: Date.now() }]]); dessiner(); dit("Prix retiré.", u); },
   async prixCherche(d) {
@@ -1253,11 +1261,13 @@ async function fichierChoisi(t) {
   if (id === "serf") return serieImporter(tous);
   if (t.dataset.dos !== undefined) { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return !t.dataset.dos && E.ajout ? dosPris(p, E.ajout) : photoDos(p, t.dataset.dos); }
   if (id === "lfic" || id === "lphone") { const g = prendre; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } fermerLecteur(); if (g?.suite) { await g(p, f); return g.scan ? serieScanner(1) : seriePrendre(1); } return g === photographier && tous[1] ? deuxDe(p, tous[1]) : g?.(p); }
-  if (id === "avant") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } garderForm(); Object.assign(E.ajout, { p, src: p.src }); return cadrer(p, "ajout"); }
+  if (id === "avant") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } garderForm(); Object.assign(E.ajout, { p, src: p.src }); cadrer(p, "ajout"); return cadrerTout(); }
   if (id === "phs") { const v = t.dataset.id; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoSuite(p, v); }
   if (id === "invp") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return invPhoto(p); }
-  if (id.startsWith("imp")) return importer(f); let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } if (id === "lab" || t.dataset.lab) cadrer(p, t.dataset.lab || t.dataset.id); else if (id === "gal" && tous[1]) deuxDe(p, tous[1]); else photographier(p);
+  if (id.startsWith("imp")) return importer(f); let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } if (id === "lab" || t.dataset.lab) { cadrer(p, t.dataset.lab || t.dataset.id); cadrerTout(); } else if (id === "gal" && tous[1]) deuxDe(p, tous[1]); else photographier(p);
 }
+/** Une photo refaite suit la même règle que les autres : détourée d'abord toute seule, cadrée à la main seulement si ça échoue. */
+const cadrerTout = () => { if (cle() && navigator.onLine) A.cadrerSeul(); };
 const deuxDe = async (p, f) => { let q; try { q = await charger(f); } catch { dit("La deuxième photo n'a pas pu être ouverte."); return photographier(p); } return deuxPhotos(p, q); };
 // D'un vin à l'autre : balayage au doigt, flèches du clavier. Les bords de l'écran restent au geste retour du téléphone.
 let glisse = null;
