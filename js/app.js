@@ -1,3 +1,4 @@
+import { entree, memeEntree, quandEntree } from "./annees.js";
 import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches, ajouts, corrections } from "./donnees.js";
 import { FAMILLES } from "./accords.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
@@ -116,7 +117,7 @@ const APP = { installee: () => matchMedia("(display-mode: standalone)").matches 
 const X = ecrans(C, E, SY, APP), V = X.V;
 const route = () => { const h = decodeURIComponent(location.hash.slice(1)) || "accueil", i = h.indexOf("-"), v = i < 0 ? h : h.slice(0, i); return Object.hasOwn(V, v) ? [v, i < 0 ? "" : h.slice(i + 1)] : ["accueil", ""]; };
 let dernier = "", brouillon = null;
-const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", achats: "À racheter", reservations: "Réservées", imprimer: "Ma cave à vin", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", serie: "Inventaire en photos", bilan: "Bilan", photos: "Photographier mes vins", boissons: "Autres boissons et bières", casiers: "Mes casiers" };
+const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "Scanner", journal: "Bouteilles sorties", achats: "À racheter", reservations: "Réservées", imprimer: "Ma cave à vin", reglages: "Mon compte", apropos: "À propos", inventaire: "Inventaire", serie: "Inventaire en photos", bilan: "Bilan", photos: "Photographier mes vins", boissons: "Autres boissons et bières", sansan: "Vins sans millésime", casiers: "Mes casiers" };
 // Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
 const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
 const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3)?.data.replace(/\d+/g, "").trim() || "";
@@ -139,7 +140,7 @@ function dessiner() {
   if (v === "reglages" && E.scriptV === undefined) verifierScript(); if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; f.querySelectorAll("input[type=checkbox]").forEach(x => x.checked = x.name in brouillon.v); peindre(f); } }
   if (v !== "modifier" && v !== "cadrer") E.gf = null;
-  const onglet = { vin: "vins", boissons: "vins", achats: "vins", reservations: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", portrait: "cave", stats: "cave", composition: "cave", serie: "cave", photos: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
+  const onglet = { vin: "vins", boissons: "vins", achats: "vins", reservations: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", sansan: "vins", portrait: "cave", stats: "cave", composition: "cave", serie: "cave", photos: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   voletStats(v); ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
@@ -412,7 +413,7 @@ function verifierPages() {
 /** À l'ajout d'un vin, la fiche se remplit en silence : d'abord sans réseau, puis avec l'IA.
     Si l'IA n'est pas disponible, le vin attend dans R.suite et l'appli réessaie d'elle-même. */
 function ficheAuto(id, refaire = 0) {
-  const w = C.vin(id); if (!w || w.todo || w.zb) return; // les recherches de l'IA sont faites pour le vin const h = enrichir(w); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
+  const w = C.vin(id); if (!w || w.todo || w.zb) return; /* les recherches de l'IA sont faites pour le vin */ const h = enrichir(w); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
   if (R.demo) return; garderReglages({ suite: [...(R.suite || []).filter(x => x.id !== id), { id, n: 0, ...(refaire ? { r: 1 } : {}) }].slice(-200) }); if (R.suiteApres > Date.now() + 2 * 6e4) return; garderReglages({ suiteApres: 0 }); viderSuite();
 }
 let enCours = false;
@@ -642,7 +643,7 @@ async function scanAnnee(y) {
   const F = E.scan, q = F.q, { T } = serie.parScan(q.c, null, C, connus()), deja = T.map(C.vin).find(w => (w.y || 0) === y), m = C.vin(q.x ? E.serie.L.find(x => x.id === q.x)?.w : q.L[0]) || C.vin(T[0]); if (!m) return;
   if (q.x) { if (deja?.id === m.id) { F.q = null; return; } await scanRetirer(q.x); delete q.x; }
   if (deja) { const reste = C.enCave(deja.id).length > serie.vues(E.serie, deja.id); if (reste) return scanCompter(deja.id, q.c); F.q = { t: C.enCave(deja.id).length ? "trop" : "hors", L: [deja.id], T, c: q.c }; return; }
-  const id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...neuf(), n: m.n, c: m.c, r: m.r, cl: m.cl, tk: { ...m.tk, deg: "" }, te: m.te, vg: m.vg, acc: m.acc, y, ean: [q.c], tv: { d: Date.now(), s: "scan" }, id }], ...B]); await scanCompter(id, q.c, { nv: B.map(b => b[1].id) }); ficheAuto(id);
+  const id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...neuf(), n: m.n, c: m.c, r: m.r, cl: m.cl, tk: { ...m.tk, deg: "" }, te: m.te, vg: m.vg, acc: m.acc, y, ean: [q.c], id }], ...B]); await scanCompter(id, q.c, { nv: B.map(b => b[1].id) }); ficheAuto(id);
 }
 /** Chaque réponse passe une seule fois, même si le bouton est touché deux fois. */
 async function scanFaire(f) { const F = E.scan; if (!F || F.occ) return; F.occ = 1; try { await f(F); } catch (e) { console.warn("scan", e?.message); F.m = "Ça n'a pas pu être enregistré. Recommence."; } finally { F.occ = 0; F.vide = 0; scanPeindre(); } }
@@ -694,13 +695,13 @@ function anChange(avant) { const w = C.vin(avant.id); if (w && w.y !== avant.y &
 const LOTS = { reste: w => ({ prix: prixAncien(w), primes: !!E.scriptV && aPrimer(w) }), tout: w => ({ prix: !w.todo && !!w.n && !(w.pd > Date.now() - 864e5), primes: !!E.scriptV && aPrimer(w) }) };
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
 /** Autre boisson ou bière : ses propres champs, ceux du vin restent vides. */
-const lireBoisson = (d, w) => { const m = nombre(d.m), g = d.g, y = nombre(d.y), entree = /^\d{4}-\d\d$/.test(d.da || "") ? Date.parse(d.da + "-15") : 0;
-  return { ...w, n: d.n.trim(), zb: { g, t: d.zt || devine(g, d.n), p: d.zp || "", i: nombre(d.zi) }, y, tz: 0, c: "", r: (d.r || "").trim(), b: nombre(d.b), cl: d.zt === undefined ? w.cl === 75 && g === "b" ? 33 : w.cl : nombre(d.cl) || (g === "b" ? 33 : 75), ...(entree ? { tv: { d: entree, s: "moi" } } : {}), tk: { ...w.tk, app: "", cep: "", deg: d.deg ?? w.tk?.deg ?? "", srv: d.srv ?? w.tk?.srv ?? "" }, vg: { ...w.vg, nom: d.vn ?? w.vg?.nom ?? "" }, h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] }; };
+const lireBoisson = (d, w) => { const m = nombre(d.m), g = d.g, y = nombre(d.y), entre = entree(d.da, d.dm);
+  return { ...w, n: d.n.trim(), zb: { g, t: d.zt || devine(g, d.n), p: d.zp || "", i: nombre(d.zi) }, y, tz: 0, c: "", r: (d.r || "").trim(), b: nombre(d.b), cl: d.zt === undefined ? w.cl === 75 && g === "b" ? 33 : w.cl : nombre(d.cl) || (g === "b" ? 33 : 75), ...(entre && !memeEntree(entre, w.tv) ? { tv: entre } : {}), tk: { ...w.tk, app: "", cep: "", deg: d.deg ?? w.tk?.deg ?? "", srv: d.srv ?? w.tk?.srv ?? "" }, vg: { ...w.vg, nom: d.vn ?? w.vg?.nom ?? "" }, h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] }; };
 const lireForm = (f, w = {}) => {
   const d = Object.fromEntries(new FormData(f)); if (d.g) return lireBoisson(d, w); if (w.zb) { w = { ...w, zb: null, cl: w.cl === 33 ? 75 : w.cl, tk: { ...w.tk, deg: d.deg ?? w.tk?.deg ?? "" }, vg: { ...w.vg, nom: d.vn ?? w.vg?.nom ?? "" } }; delete d.deg; for (const k of ["f", "t", "c", "r"]) d[k] ??= ""; }
   let a = nombre(d.f) || nombre(d.t), b = nombre(d.t) || nombre(d.f); if (a > b) [a, b] = [b, a]; const m = nombre(d.m);
-  const y = nombre(d.y), g = approx(w), moi = b && !(a === w.f && b === w.t), entree = /^\d{4}-\d\d$/.test(d.da || "") ? Date.parse(d.da + "-15") : 0, avant = w.tv ? new Date(w.tv.d).toISOString().slice(0, 7) : "";
-  return { ...w, n: d.n.trim(), y, tz: !y && d.tz ? 1 : 0, ...(entree && d.da !== avant ? { tv: { d: entree, s: "moi" } } : d.da === "" && w.tv ? { tv: null } : {}), c: d.c, r: d.r.trim(), b: nombre(d.b), cl: nombre(d.cl) || 75, ...(g ? moi ? { f: a, t: b, tw: null, fe: "moi", fx: "" } : {} : a !== (w.f || 0) || b !== (w.t || 0) ? b ? (({ f, t, fe, fx, po }) => ({ f, t, fe, fx, po }))(maPeriode(w, a, b)) : { f: a, t: b, fe: "", fx: "" } : {}), ...(d.deg !== undefined ? { te: d.cep.trim() === w.tk?.cep ? w.te : 0, tk: { app: d.app, cep: d.cep, deg: d.deg, srv: d.srv, car: d.car }, vg: { nom: d.vn, com: d.vc, txt: d.vt, url: d.vu }, sav: d.sav.split("\n").map(x => x.trim()).filter(Boolean) } : d.app !== undefined ? { tk: { ...w.tk, app: d.app, cep: d.cep }, vg: { ...w.vg, nom: d.vn } } : {}), h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] };
+  const y = nombre(d.y), g = approx(w), moi = b && !(a === w.f && b === w.t), entre = entree(d.da, d.dm);
+  return { ...w, n: d.n.trim(), y, tz: !y && d.tz ? 1 : 0, ...(entre ? memeEntree(entre, w.tv) ? {} : { tv: entre } : d.da === "" && w.tv ? { tv: null } : {}), c: d.c, r: d.r.trim(), b: nombre(d.b), cl: nombre(d.cl) || 75, ...(g ? moi ? { f: a, t: b, tw: null, fe: "moi", fx: "" } : {} : a !== (w.f || 0) || b !== (w.t || 0) ? b ? (({ f, t, fe, fx, po }) => ({ f, t, fe, fx, po }))(maPeriode(w, a, b)) : { f: a, t: b, fe: "", fx: "" } : {}), ...(d.deg !== undefined ? { te: d.cep.trim() === w.tk?.cep ? w.te : 0, tk: { app: d.app, cep: d.cep, deg: d.deg, srv: d.srv, car: d.car }, vg: { nom: d.vn, com: d.vc, txt: d.vt, url: d.vu }, sav: d.sav.split("\n").map(x => x.trim()).filter(Boolean) } : d.app !== undefined ? { tk: { ...w.tk, app: d.app, cep: d.cep }, vg: { ...w.vg, nom: d.vn } } : {}), h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] };
 };
 /** Vin, autre boisson ou bière : le formulaire change, ce qui est déjà écrit reste. */
 function changerGenre(t) {
@@ -851,6 +852,8 @@ const A = {
     const changer = () => { history.replaceState(null, "", "#vin-" + suivant); remplace = true; dessiner(); remplace = false; };
     document.startViewTransition ? document.startViewTransition({ update: changer, types: [n > 0 ? "suivant" : "precedent"] }) : changer();
   },
+  /** Date d'entrée en cave, en un geste. « ok » confirme celle de l'ajout dans l'appli. */
+  entree(d) { const w = C.vin(d.id), tv = d.v === "ok" ? { ...w.tv, s: "moi" } : entree(d.v); if (!tv) return; const u = C.poser([["vins", { ...w, tv }]]); dessiner(); dit(d.v === "ok" ? "Date confirmée." : `Noté : chez toi depuis ${quandEntree(tv)}.`, u); },
   sansAn(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, tz: 1 }]]); dessiner(); dit("Noté : sans millésime.", u); },
   /** Le nom vient du code-barres : il reste l'année et l'étiquette à vérifier. */
   prendreCode() { const x = R.codes?.[E.code]; if (x?.e !== "trouve") return; fermerLecteur(); E.ajout = { w: { ...neuf(), n: x.n, c: x.c, ...(x.zb ? { zb: x.zb, cl: x.zb.g === "b" ? 33 : 75 } : {}) }, code: E.code, msg: `Nom trouvé avec le code-barres, d'après ${x.s}. Vérifie-le${x.zb ? "" : ", puis ajoute l'année"}.`, lien: x.u }; dernier = ""; aller("ajout"); },
@@ -1024,7 +1027,7 @@ const F = {
   scanAn(f) { const t = f.elements.y.value.trim(), y = +t || 0; if (t && !(y >= 1800 && y <= new Date().getFullYear())) { f.elements.y.value = ""; f.elements.y.placeholder = "Ex. 2018"; return; } document.activeElement?.blur?.(); return scanFaire(() => scanAnnee(y)); },
   async serieNouveau(f) {
     const d = Object.fromEntries(new FormData(f)), x = E.serie.L.find(x => x.id === f.dataset.id), n = d.n.trim(), y = nombre(d.y); if (!x || x.e !== "doute" || !n) return; if (d.y.trim() && !(y >= 1850 && y <= new Date().getFullYear())) return dit("Ce millésime n'est pas une année possible.");
-    await serieSansLecture(x); const r = await serie.lireCle("r" + x.id), l = r?.l || {}, id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...neuf(), ...(l.n ? { r: l.r, cl: l.cl, tk: l.tk, vg: l.vg, acc: l.acc } : {}), ...(d.g ? { zb: l.zb?.g === d.g ? l.zb : { g: d.g, t: devine(d.g, n) } } : {}), n, y, c: d.c, ean: x.c, tv: { d: Date.now(), s: "scan" }, id }], ...B]);
+    await serieSansLecture(x); const r = await serie.lireCle("r" + x.id), l = r?.l || {}, id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...neuf(), ...(l.n ? { r: l.r, cl: l.cl, tk: l.tk, vg: l.vg, acc: l.acc } : {}), ...(d.g ? { zb: l.zb?.g === d.g ? l.zb : { g: d.g, t: devine(d.g, n) } } : {}), n, y, c: d.c, ean: x.c, id }], ...B]);
     x.nv = B.map(b => b[1].id); await serieEst(x, id); await serieSuite(); ficheAuto(id); dit(`${n} : ajouté à ta cave, à ranger.`);
   },
   prix(f) { const d = Object.fromEntries(new FormData(f)), v = nombre(d.v), w = C.vin(f.dataset.id); if (!v) return dit("Indique un prix."); const u = C.poser([["vins", { ...w, h: [...w.h, { d: Date.now(), v, s: d.s.trim() || "Prix vu" }] }]]); document.activeElement?.blur(); dessiner(); dit("Prix noté.", u); },
@@ -1048,7 +1051,8 @@ const F = {
   mot(f) { const w = C.vin(f.dataset.id), v = $("#motv").value.trim(); if (!w || !v) return; const m = motsConnus(C.vins()).find(x => norm(x) === norm(v)) || v; if (!(w.ta || []).includes(m)) C.poser([["vins", { ...w, ta: [...(w.ta || []), m] }]]); dessiner(); $("#motv")?.focus(); },
   champ(f) {
     const w = C.vin(f.dataset.id), k = f.dataset.k, v = $("#chv").value.trim(); if (!w) return; E.champ = "";
-    if (k === "da" || k === "y") { if (k === "da" && v && !/^\d{4}-\d\d$/.test(v)) { E.champ = "da"; return dit("Écris l'année puis le mois, comme 2024-05."); } const u = C.poser([["vins", k === "da" ? { ...w, tv: v ? { d: Date.parse(v + "-15"), s: "moi" } : null } : { ...w, y: nombre(v) }]]); anChange(w); document.activeElement?.blur(); dessiner(); return dit("Fiche mise à jour.", u); }
+    if (k === "da" || k === "y") { const q = k === "da" && entree(v, $("#chm").value); if (k === "da" && v && !q) { E.champ = "da"; return dit("Écris une année passée, comme 2024. Le mois est facultatif."); } const u = C.poser([["vins", k === "da" ? { ...w, tv: q || null } : { ...w, y: nombre(v) }]]); anChange(w); document.activeElement?.blur(); dessiner(); return dit("Fiche mise à jour.", u); }
+    if (k === "ra") { const y = nombre(v); if (v && !(y >= 1950 && y <= new Date().getFullYear())) { E.champ = "ra"; return dit("Écris une année passée, comme 2019."); } const u = C.poser([["vins", { ...w, ra: y }]]); document.activeElement?.blur(); dessiner(); return dit(y ? "Repère noté." : "Repère effacé.", u); }
     if (k === "vu") { let x = v && !/^https?:\/\//i.test(v) ? "https://" + v : v.replace(/^http:/i, "https:"); try { if (x && !new URL(x).hostname.includes(".")) throw 0; } catch { E.champ = "vu"; return dit("Cette adresse ne ressemble pas à un site. Exemple : domaine-exemple.fr"); } const u = C.poser([["vins", { ...w, vg: { ...w.vg, url: x } }]]); document.activeElement?.blur(); dessiner(); return dit("Site enregistré.", u); }
     const u = C.poser([["vins", k === "r" ? { ...w, r: v } : k === "vn" ? { ...w, vg: { ...w.vg, nom: v } } : { ...w, ...(k === "cep" ? { te: 0 } : {}), tk: { ...w.tk, [k]: v } }]]); document.activeElement?.blur(); dessiner(); dit("Fiche mise à jour.", u);
   },
@@ -1137,7 +1141,7 @@ document.addEventListener("click", e => {
 }, true);
 function rechargePendantChoix() { let c = null; try { c = JSON.parse(sessionStorage.getItem("choix")); } catch { } choix(); if (c && Date.now() - c.t < 6e5) rendu(c.i ? "Import interrompu" : "Photo perdue", ["Ton téléphone a rechargé l'appli pendant que tu choisissais.", "Rien n'a été modifié. Recommence, en fermant d'abord d'autres applis si cela se répète."]); }
 document.addEventListener("change", e => {
-  const t = e.target; if (t.id === "stri") { Object.assign(E.stats, { tri: t.value, lignes: 0 }); return dessiner(); } if (t.id === "sgal") return serieGalerie(t.checked); if (t.id === "fg") return changerGenre(t); if (t.id === "slum") { garderReglages({ lumiere: t.checked ? 1 : 0 }); return dit(t.checked ? "Ombres et lumière corrigées sur les prochaines photos." : "Les prochaines photos resteront telles quelles."); } if (t.dataset.nc) { const r = C.casier(t.dataset.nc), n = t.value.trim(); if (r && n && n !== r.n) C.poser([["cas", { ...r, n }]]); else if (r) t.value = r.n; } if (t.dataset.th) { const [id, y] = t.dataset.th.split(":"), r = C.casier(id), th = Array.from({ length: r.rows }, (_, i) => r.th[i] || ""); th[y] = t.value; C.poser([["cas", { ...r, th }]]); dessiner(); return; } if (t.id === "tri") { E.tri = t.value; X.liste(); } if (t.type === "file") fichierChoisi(t); });
+  const t = e.target; if (t.id === "stri") { Object.assign(E.stats, { tri: t.value, lignes: 0 }); return dessiner(); } if (t.id === "sgal") return serieGalerie(t.checked); if (t.id === "fg") return changerGenre(t); if (t.dataset.entree) return A.entree({ id: t.dataset.entree, v: t.value }); if (t.id === "slum") { garderReglages({ lumiere: t.checked ? 1 : 0 }); return dit(t.checked ? "Ombres et lumière corrigées sur les prochaines photos." : "Les prochaines photos resteront telles quelles."); } if (t.dataset.nc) { const r = C.casier(t.dataset.nc), n = t.value.trim(); if (r && n && n !== r.n) C.poser([["cas", { ...r, n }]]); else if (r) t.value = r.n; } if (t.dataset.th) { const [id, y] = t.dataset.th.split(":"), r = C.casier(id), th = Array.from({ length: r.rows }, (_, i) => r.th[i] || ""); th[y] = t.value; C.poser([["cas", { ...r, th }]]); dessiner(); return; } if (t.id === "tri") { E.tri = t.value; X.liste(); } if (t.type === "file") fichierChoisi(t); });
 async function fichierChoisi(t) {
   choix(); const f = t.files[0], id = t.id, tous = [...t.files]; t.value = ""; if (!f) return;
   if (id === "serf") return serieImporter(tous);
