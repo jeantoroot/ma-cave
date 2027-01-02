@@ -276,7 +276,8 @@ const dosNet = async (p, contour) => { const x = await decoupe(p, contour, 720);
 /** La fiche avec ce que dit le dos. Un vide est rempli, une contradiction devient une question. */
 function avecDos(w, d, c, net, entier) {
   const n = { ...w, to: net || entier, tp: net ? 1 : 0, ean: [...new Set([...(w.ean || []), ...(c ? [c] : [])])] };
-  if (d && w.zb) { if (Object.values(d.dos).some(Boolean)) n.dos = d.dos; Object.assign(n, completerBoisson(n, { tk: d.dos, ...d })); n.qs = questions(n, { deg: d.dos.deg, cl: d.cl ? d.cl + " cl" : "", zt: d.zb?.g === w.zb.g && d.zb.t !== "autre" ? sorte(d).l : "" }, { t: "Le dos de la bouteille" }); if (d.acc.length) n.acc = [...new Set([...d.acc, ...(w.acc || [])])].slice(0, 9); return n; }
+  if (d && w.zb) { if (Object.values(d.dos).some(Boolean)) n.dos = d.dos; Object.assign(n, completerBoisson(n, { tk: d.dos, ...d })); n.zb.dl = 1; n.qs = questions(n, { deg: d.dos.deg, cl: d.cl ? d.cl + " cl" : "", zt: d.zb?.g === w.zb.g && d.zb.t !== "autre" ? sorte(d).l : "" }, { t: "Le dos de la bouteille" }); if (d.acc.length) n.acc = [...new Set([...d.acc, ...(w.acc || [])])].slice(0, 9); return n; }
+  if (w.zb) n.zb = { ...w.zb, dl: 0 }; // photo changée, pas encore lue
   if (d) { n.si = fondre(w.si, d.si, w.c); if (Object.values(d.dos).some(Boolean)) { n.dos = d.dos; n.qs = questions(n, { cep: d.dos.cep, deg: d.dos.deg }, { t: "Le dos de la bouteille" }); } if (d.acc.length) n.acc = [...new Set([...d.acc, ...(w.acc || [])])].slice(0, 9); if (d.t && !["moi", "web"].includes(w.fe)) Object.assign(n, { f: d.f, t: d.t, tw: null, fe: "dos", fx: "" }); }
   return n;
 }
@@ -1005,6 +1006,14 @@ const A = {
     const w = C.vin(d.id); if (!w?.to || E.dosLit) return; if (!cle() || !navigator.onLine) return dit("Le recadrage a besoin du réseau et de la lecture d'étiquettes."); E.dosLit = d.id; dessiner(); let net = "", x = null;
     try { const i = await imageDe(w.to); net = await dosNet({ src: w.to, w: i.width, h: i.height }, await situer(w.to, cle())); } catch (e) { x = e; }
     E.dosLit = ""; const a = C.vin(d.id), u = net && a?.to === w.to ? C.poser([["vins", { ...a, to: net, tp: 1 }]]) : null; dessiner(); if (x) return expliquer(x, () => A.recadrerDos(d)); dit(u ? "Photo recadrée." : "Je n'ai pas trouvé les bords de l'étiquette. La photo reste entière.", u || undefined);
+  },
+  /** Dos déjà photographié, jamais lu comme celui d'une bière : on lit la photo gardée, sans la refaire. */
+  async lireDosGarde(d) {
+    const w = C.vin(d.id); if (!w?.to || !w.zb || E.dosLit) return; if (!cle() || !navigator.onLine) return dit("La lecture du dos a besoin du réseau et de ta clé Gemini."); E.dosLit = d.id; dessiner(); let r = null, x = null;
+    try { r = await lireDos(w.to, cle(), "", w.zb); } catch (e) { x = e; }
+    E.dosLit = ""; const a = C.vin(d.id); if (!r || a?.to !== w.to || !a.zb) { dessiner(); return x && expliquer(x, () => A.lireDosGarde(d)); }
+    const n = { ...avecDos(a, r, code13(r.code), "", a.to), tp: a.tp }, plus = gagne(a, n), u = C.poser([["vins", n]]), q = enAttente(C.vin(d.id)); dessiner();
+    dit(plus.length ? `Complété avec le dos : ${plus.join(", ")}.${q ? " Une question t'attend en haut de la fiche." : ""}` : q ? "Le dos dit autre chose que ta fiche : réponds en haut." : "Rien de plus à lire sur cette photo. Si le texte y est trop petit, refais-la de plus près depuis « Modifier ».", u);
   },
   voirMaj() { E.filtre = "maj"; E.q = ""; E.cr = []; hauteurs.delete("vins"); aller("vins"); },
   recharger() { location.hash = "accueil"; location.reload(); },
