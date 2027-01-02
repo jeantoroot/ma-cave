@@ -12,7 +12,7 @@ const QUOI = { b: "bière brasserie", a: "producteur", s: "distillerie producteu
 const REPERES = ["% vol", "% alc", "alc.", "abv", "ibu", "ebu", "arôme", "aroma", "style", "°c", "amertume", "houblon", "dégustation", "notes de", "ans d'âge", "years old"];
 
 /** Que manque-t-il qu'une page pourrait dire ? */
-export const manque = w => !!w?.zb && !!w.n && (!w.tk?.deg || w.zb.t === "autre" || !w.zb.ar || !w.vg?.nom || w.zb.g === "b" && !w.zb.i && !w.zb.m);
+export const manque = w => !!w?.zb && !!w.n && (!w.tk?.deg || w.zb.t === "autre" || !w.zb.ar || !w.vg?.nom || !w.r || w.zb.g === "b" && !w.zb.i && !w.zb.m);
 const styleDe = (g, s) => { const t = devine(g, s); return t === "autre" ? "" : t; };
 /** Âge écrit : « 12 ans », « 12 years old », « 12 yo ». */
 const ageDe = s => Number(plat(s).match(/ (\d{1,2}) (?:ans|years?|yo|y o) /)?.[1]) || 0, ageVoulu = w => w.zb.a || ageDe(w.n) || Number(plat(w.n).match(/ (\d{1,2}) /)?.[1]) || 0;

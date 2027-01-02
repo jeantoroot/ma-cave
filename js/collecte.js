@@ -42,7 +42,7 @@ export async function rassembler(conf, w, v, { jours = GARDE, mem = memoire, dem
 
 /** Une seule question, pour ce qui n'est pas du vin. Les pages déjà payées resservent. */
 export async function chercherPages(conf, w, x, { jours = GARDE, mem = memoire, demander = questionner } = {}) {
-  const k = `${w.zb?.g}|${w.n}`; let d = null; try { d = (await mem.lire())?.[w.id]; } catch { } if (d?.k === k && d.d > Date.now() - jours * JOUR) return d.L;
+  const k = `${w.zb?.g}|${w.n}|${x.q}`; let d = null; try { d = (await mem.lire())?.[w.id]; } catch { } if (d?.k === k && d.d > Date.now() - jours * JOUR) return d.L;
   const L = await demander(conf, x); await retenir(mem, w.id, { k, d: Date.now(), L, v: 4, fini: 1 }); return L;
 }
 
