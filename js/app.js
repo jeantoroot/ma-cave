@@ -1,6 +1,6 @@
 import { due, avance, reprise, report } from "./recherche.js";
 import { entree, memeEntree, quandEntree } from "./annees.js";
-import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches, ajouts, corrections } from "./donnees.js";
+import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, autreCouleur, completer as completerFiches, ajouts, corrections } from "./donnees.js";
 import { FAMILLES } from "./accords.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I, codeBarres, esc } from "./dessin.js";
@@ -81,8 +81,9 @@ let sy = "", refuse = false;
 const SY = {
   coul: () => !R.fid ? "#a89aa0" : sy === "erreur" ? "#ff8a65" : sy === "cours" || R.sale || !drive.connecte() ? "#ecd766" : "#9ccc3c",
   court: () => !R.fid ? "Local" : sy === "cours" ? "Synchronise" : sy === "erreur" ? "À vérifier" : !drive.connecte() && navigator.onLine ? "Se reconnecter" : R.sale ? "À envoyer" : drive.connecte() ? "À jour" : "En pause",
-  texte: () => !R.fid ? "Pas encore sauvegardée dans Drive" : sy === "cours" ? "Synchronisation en cours" : sy === "erreur" ? SY.err : R.sale ? drive.connecte() || !navigator.onLine ? "Des modifications attendent d'être envoyées" : "Des modifications attendent : touche « Synchroniser » pour te reconnecter" : drive.connecte() ? "À jour dans Google Drive" : "Connexion Google en pause", err: ""
+  texte: () => !R.fid ? "Pas encore sauvegardée dans Drive" : sy === "cours" ? "Synchronisation en cours" : sy === "erreur" ? SY.err : R.sale ? drive.connecte() || !navigator.onLine ? "Des modifications attendent d'être envoyées" : "Des modifications attendent : touche « Synchroniser » pour te reconnecter" : drive.connecte() ? drive.suiviPhotos.reste ? `Données à jour. ${pl(drive.suiviPhotos.reste, "photo")} à envoyer` : "À jour dans Google Drive" : "Connexion Google en pause", err: ""
 };
+SY.photos = () => drive.suiviPhotos;
 const pastille = () => { const v = route()[0]; if (v !== "reglages") { const p = $(".sync"); if (p) { p.style.setProperty("--k", SY.coul()); p.lastChild.textContent = SY.court(); } if (v === "vins" && E.lot && !saisie()) dessiner(); } else if (!saisie()) dessiner(); };
 const saisie = () => !!document.activeElement?.closest?.("form, input[type=search]");
 // La clé du sélecteur de fichiers suit la cave : chaque appareil connecté peut ainsi inviter.
@@ -94,8 +95,10 @@ async function synchro(geste) {
   sy = "cours"; pastille();
   try {
     await drive.connexion(); refuse = false;
-    await drive.synchroniser(etat, async () => { await local(); if (!saisie() && !E.ajout && !E.cadre) dessiner(); });
-    sy = ""; echecs = repos = 0; partagerCle(); if (geste === "bouton") dit("Cave synchronisée avec Drive.");
+    await drive.synchroniser(etat, async () => { await local(); if (!saisie() && !E.ajout && !E.cadre) dessiner(); }, geste === "bouton");
+    sy = ""; echecs = repos = 0; partagerCle(); if (geste === "bouton") {
+      const P = drive.suiviPhotos; if (P.erreur) expliquer(P.erreur, () => synchro("bouton")); else dit(!P.acces ? "Données synchronisées. Il reste à autoriser les photos, juste en dessous." : "Cave synchronisée avec Drive.");
+    }
     if (R.sale) { clearTimeout(ecriture); ecriture = setTimeout(() => synchro(false), delai()); } // modifié pendant l'envoi
   } catch (e) {
     if (["reseau", "session"].includes(e.message)) sy = ""; else { sy = "erreur"; SY.err = dire(e); }
@@ -752,7 +755,7 @@ const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t || Stri
 
 /** L'année change la période : si elle n'est plus connue, l'IA la redonne. */
 /** Une autre année se cherche en ligne. Une base devenue sûre (cépages notés, par exemple) permet l'estimation, sans refaire la recherche. */
-function anChange(avant) { const w = C.vin(avant.id); if (!w || w.zb || w.t || w.tw) return; if (w.y !== avant.y) ficheAuto(w.id, 1); else if (!socle(avant).ok && socle(w).ok) ficheAuto(w.id, w.fw ? 2 : 1); }
+function anChange(avant) { const w = C.vin(avant.id), teinte = avant.c && w?.c !== avant.c; if (!w || w.zb) return; if (w.t || w.tw) { if (teinte) setTimeout(gouterCave, 3e4); return; } if (teinte || w.y !== avant.y) ficheAuto(w.id, 1); else if (!socle(avant).ok && socle(w).ok) ficheAuto(w.id, w.fw ? 2 : 1); }
 
 // ---------- Actions
 /** Ce qu'il reste à chercher pour toute la cave. tout : même ce qui a été cherché récemment. */
@@ -1079,6 +1082,7 @@ const A = {
   autreCompte() { drive.deconnecter(); E.rien = false; dessiner(); },
   async driveMien() { try { await quitterExemple(); await drive.ouvrirMaCave(); refuse = false; dessiner(); await synchro("bouton"); } catch (e) { dit(dire(e)); } },
   async driveRejoindre() { try { await quitterExemple(); if (await drive.rejoindre()) { garderReglages({ invite: "" }); await synchro("bouton"); aller("accueil"); } } catch (e) { dit(dire(e)); } },
+  async autoriserPhotos() { try { if (await drive.autoriserPhotos()) await synchro("bouton"); } catch (e) { dit(dire(e)); } },
   synchro() { refuse = false; synchro("bouton"); }, detacher() { drive.deconnecter(); sy = ""; dessiner(); dit("Déconnecté. La cave reste sur ce téléphone."); },
   async inviter() { if (!navigator.share) return A.copierLien(); try { await navigator.share({ title: "Ma cave", text: "Rejoins notre cave à vin", url: lienInvitation() }); dit("Invitation envoyée."); } catch (e) { dit(e.name === "AbortError" ? "Envoi annulé." : "L'envoi n'a pas marché. Essaie « Copier le lien »."); } },
   async copierLien() { try { await navigator.clipboard.writeText(lienInvitation()); dit("Lien copié."); } catch { dit("La copie n'a pas marché. Essaie « Envoyer le lien »."); } },
@@ -1096,7 +1100,7 @@ const F = {
   },
   prix(f) { const d = Object.fromEntries(new FormData(f)), v = nombre(d.v), w = C.vin(f.dataset.id); if (!v) return dit("Indique un prix."); const u = C.poser([["vins", { ...w, h: [...w.h, { d: Date.now(), v, s: d.s.trim() || "Prix vu" }] }]]); document.activeElement?.blur(); dessiner(); dit("Prix noté.", u); },
   casier(f) { C.poser([["cas", nomCasier(C.casier(f.dataset.id))]]); aller("casier-" + f.dataset.id); },
-  modifier(f) { const w = C.vin(f.dataset.id); C.poser([["vins", { ...lireForm(f, E.gf?.id === w.id ? E.gf.w : w), ph: w.ph, pf: w.pf, pw: w.pw, to: w.to, tp: w.tp, ean: w.ean, qr: w.qr, todo: 0 }]]); E.gf = null; anChange(w); history.back(); },
+  modifier(f) { const w = C.vin(f.dataset.id); C.poser([["vins", { ...autreCouleur(w, lireForm(f, E.gf?.id === w.id ? E.gf.w : w)), ph: w.ph, pf: w.pf, pw: w.pw, to: w.to, tp: w.tp, mq: w.mq, ean: w.ean, qr: w.qr, todo: 0 }]]); E.gf = null; anChange(w); history.back(); },
   sortie(f) { sortir(f.dataset.id, Object.fromEntries(new FormData(f))); },
   note(f) { const b = etat.bts[f.dataset.id], d = Object.fromEntries(new FormData(f)); C.poser([["bts", { ...b, s: { ...b.s, ...d } }], ...reprend(b.w, d)]); ajusterReste(b, d.q); aller(f.dataset.ici ? "accueil" : "journal"); if (f.dataset.ici) dit("C'est noté."); },
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
