@@ -221,6 +221,14 @@ export function autreCouleur(avant, w) {
   return Object.assign(n, { fk: null, fw: 0, px: null, pd: 0, od: 0, oa: null, acc: [], h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) });
 }
 
+/** Un vin qui change de millésime : la période, le prix en ligne, les médailles et l'avis trouvés pour l'ancienne année s'en vont. Ce qu'il a noté, et ce qui vient de l'étiquette, reste. */
+export function autreMillesime(avant, w, sur = (avant.y || 0) !== (w.y || 0)) {
+  if (w.zb || !sur) return w;
+  const n = { ...w, fw: 0, px: null, pd: 0, od: 0, oa: null, h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) };
+  if (!["moi", "dos"].includes(w.fe)) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [], po: null }); else if (w.po && w.po.e !== "dos") n.po = null;
+  return n;
+}
+
 const CORR = { n: "Nom", y: "Millésime", c: "Couleur", r: "Région", cl: "Contenance", app: "Appellation", cep: "Cépages", deg: "Degré", vn: "Vigneron" };
 /** Corrections qu'il a validées, lues sur l'étiquette : elles remplacent ce qui est noté. Renvoie les fiches corrigées et ce qui change.
     Une autre année rend caducs la période, le prix en ligne et les médailles trouvés pour l'ancienne, jamais ce qu'il a noté lui-même. */
@@ -235,7 +243,7 @@ export function corrections(etat, K) {
     if (nb(k.cl) && nb(k.cl) !== n.cl) { dire("cl", n.cl && n.cl + " cl", nb(k.cl) + " cl"); n.cl = nb(k.cl); }
     const y = "y" in k ? nb(k.y, 2200) : k.tz ? 0 : w.y; if (y !== w.y || k.tz && !w.tz) {
       dire("y", w.y || (w.tz ? "sans millésime" : ""), y || "sans millésime"); n.y = y; n.tz = y ? 0 : 1;
-      n.fw = 0; if (!["moi", "dos"].includes(w.fe)) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [], po: null }); Object.assign(n, { px: null, pd: 0, od: 0, oa: null, h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) });
+      Object.assign(n, autreMillesime(w, n, true));
     }
     if (L.length) { V[id] = autreCouleur(w, n); T.push(...L.map(l => `${n.n}. ${l}`)); }
   } return { V, T };

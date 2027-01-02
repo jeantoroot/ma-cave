@@ -1,6 +1,6 @@
 import { due, avance, reprise, report } from "./recherche.js";
 import { entree, memeEntree, quandEntree } from "./annees.js";
-import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, autreCouleur, completer as completerFiches, ajouts, corrections } from "./donnees.js";
+import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, autreMillesime, autreCouleur, completer as completerFiches, ajouts, corrections } from "./donnees.js";
 import { FAMILLES } from "./accords.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
 import { ic, I, codeBarres, esc } from "./dessin.js";
@@ -1154,7 +1154,7 @@ const F = {
   },
   prix(f) { const d = Object.fromEntries(new FormData(f)), v = nombre(d.v), w = C.vin(f.dataset.id); if (!v) return dit("Indique un prix."); const u = C.poser([["vins", { ...w, h: [...w.h, { d: Date.now(), v, s: d.s.trim() || "Prix vu" }] }]]); document.activeElement?.blur(); dessiner(); dit("Prix noté.", u); },
   casier(f) { C.poser([["cas", nomCasier(C.casier(f.dataset.id))]]); aller("casier-" + f.dataset.id); },
-  modifier(f) { const w = C.vin(f.dataset.id); C.poser([["vins", { ...autreCouleur(w, lireForm(f, E.gf?.id === w.id ? E.gf.w : w)), ph: w.ph, pf: w.pf, pw: w.pw, to: w.to, tp: w.tp, tr: w.tr, mq: w.mq, ean: w.ean, qr: w.qr, todo: 0 }]]); E.gf = null; anChange(w); history.back(); },
+  modifier(f) { const w = C.vin(f.dataset.id); C.poser([["vins", { ...autreMillesime(w, autreCouleur(w, lireForm(f, E.gf?.id === w.id ? E.gf.w : w))), ph: w.ph, pf: w.pf, pw: w.pw, to: w.to, tp: w.tp, tr: w.tr, mq: w.mq, ean: w.ean, qr: w.qr, todo: 0 }]]); E.gf = null; anChange(w); history.back(); },
   sortie(f) { sortir(f.dataset.id, Object.fromEntries(new FormData(f))); },
   note(f) { const b = etat.bts[f.dataset.id], d = Object.fromEntries(new FormData(f)); C.poser([["bts", { ...b, s: { ...b.s, ...d } }], ...reprend(b.w, d)]); ajusterReste(b, d.q); aller(f.dataset.ici ? "accueil" : "journal"); if (f.dataset.ici) dit("C'est noté."); },
   ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
@@ -1173,7 +1173,7 @@ const F = {
   mot(f) { const w = C.vin(f.dataset.id), v = $("#motv").value.trim(); if (!w || !v) return; const m = motsConnus(C.vins()).find(x => norm(x) === norm(v)) || v; if (!(w.ta || []).includes(m)) C.poser([["vins", { ...w, ta: [...(w.ta || []), m] }]]); dessiner(); $("#motv")?.focus(); },
   champ(f) {
     const w = C.vin(f.dataset.id), k = f.dataset.k, v = $("#chv").value.trim(); if (!w) return; E.champ = "";
-    if (k === "da" || k === "y") { const q = k === "da" && entree(v, $("#chm").value); if (k === "da" && v && !q) { E.champ = "da"; return dit("Écris une année passée, comme 2024. Le mois est facultatif."); } const u = C.poser([["vins", k === "da" ? { ...w, tv: q || null } : { ...w, y: nombre(v) }]]); anChange(w); document.activeElement?.blur(); dessiner(); return dit("Fiche mise à jour.", u); }
+    if (k === "da" || k === "y") { const q = k === "da" && entree(v, $("#chm").value); if (k === "da" && v && !q) { E.champ = "da"; return dit("Écris une année passée, comme 2024. Le mois est facultatif."); } const u = C.poser([["vins", k === "da" ? { ...w, tv: q || null } : autreMillesime(w, { ...w, y: nombre(v) })]]); anChange(w); document.activeElement?.blur(); dessiner(); return dit("Fiche mise à jour.", u); }
     if (k === "ra") { const y = nombre(v); if (v && !(y >= 1950 && y <= new Date().getFullYear())) { E.champ = "ra"; return dit("Écris une année passée, comme 2019."); } const u = C.poser([["vins", { ...w, ra: y }]]); document.activeElement?.blur(); dessiner(); return dit(y ? "Repère noté." : "Repère effacé.", u); }
     if (k === "vu") { let x = v && !/^https?:\/\//i.test(v) ? "https://" + v : v.replace(/^http:/i, "https:"); try { if (x && !new URL(x).hostname.includes(".")) throw 0; } catch { E.champ = "vu"; return dit("Cette adresse ne ressemble pas à un site. Exemple : domaine-exemple.fr"); } const u = C.poser([["vins", { ...w, vg: { ...w.vg, url: x } }]]); document.activeElement?.blur(); dessiner(); return dit("Site enregistré.", u); }
     const u = C.poser([["vins", k === "r" ? { ...w, r: v } : k === "vn" ? { ...w, vg: { ...w.vg, nom: v } } : { ...w, ...(k === "cep" ? { te: 0 } : {}), tk: { ...w.tk, [k]: v } }]]); anChange(w); document.activeElement?.blur(); dessiner(); dit("Fiche mise à jour.", u);
