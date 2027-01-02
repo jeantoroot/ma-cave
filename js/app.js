@@ -719,6 +719,7 @@ const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r 
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
 
 const A = {
+  statVoir(d) { E.stats.k = E.stats.k === d.k ? "" : d.k; E.stats.tout = 0; dessiner(); }, statTout() { E.stats.tout = 1; dessiner(); }, statCouleur(d) { Object.assign(E.stats, { c: d.k, k: "", tout: 0 }); dessiner(); },
   fermerBilan() { $("#bilan").close(); }, voirBilan() { const v = compte?.voir; $("#bilan").close(); if (v) aller(v); },
   annulerBilan() { compte?.u?.(); E.maj = []; if (E.filtre === "maj") E.filtre = "tous"; dessiner(); rendu("Import annulé", ["Ta cave est comme avant."]); },
   humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, tourner() { E.tour += 3; dessiner(); }, ouvrir(d) { E.suite = [...new Set([...document.querySelectorAll("#app [data-a=ouvrir]")].map(b => b.dataset.id))]; aller("vin-" + d.id); }, voir(d) { E.cr = []; E.filtre = d.k; E.q = d.q || ""; E.hq = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
