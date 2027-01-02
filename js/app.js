@@ -209,18 +209,33 @@ async function chercherCode(c) {
 /** Code-barres lu : le vin est connu, ou bien on retient le code pour la photo qui suit. */
 function codeLu(c) {
   const L = parCode(c); E.code = L.length ? "" : c;
-  if (!L.length) chercherCode(c); if (L.length) { E.ajout = { w: neuf(), code: c, trouve: L.map(w => w.id) }; dernier = ""; }
+  if (!L.length) chercherCode(c); if (L.length) { E.ajout = { w: neuf(), code: c, trouve: L.map(w => w.id) }; dernier = ""; if (L.length === 1) return reconnue(L[0].id); }
   if (route()[0] === "ajout") dessiner(); else aller("ajout");
 }
+/** Ouvre la fiche de la bouteille reconnue. E.vu garde la photo et la fiche d'avant, pour pouvoir revenir en arrière. */
+function reconnue(id) {
+  const a = E.ajout, avant = C.vin(id); if (!a || !avant) return;
+  // Une photo qui montre une autre année ne va pas sur cette fiche : l'étiquette prévaut.
+  const autre = !!(a.w.y && a.w.y !== avant.y); retenir(id, autre); const w = C.vin(id);
+  E.vu = { id, a, avant, autre, photo: w.ph !== avant.ph, code: w.ean.length > avant.ean.length }; E.ajout = null; fermerLecteur();
+  if (route()[0] === "ajout") location.replace("#vin-" + id); else aller("vin-" + id);
+}
+/** « Ce n'est pas elle » : la fiche ouverte redevient comme avant, et la photo revient à l'écran d'ajout. */
+function oublierVu() {
+  const v = E.vu, w = v && C.vin(v.id); if (!v) return null; E.vu = null;
+  if (w && (v.photo || v.code)) C.poser([["vins", { ...w, ...(v.photo ? { ph: v.avant.ph, pf: v.avant.pf, pw: v.avant.pw } : {}), ...(v.code ? { ean: w.ean.filter(c => c !== v.a.code) } : {}) }]]);
+  return v;
+}
 async function photographier(p) {
-  const [c] = await codes(await imageDe(p.src)); if (c) { if (parCode(c).length) return codeLu(c); E.code = c; chercherCode(c); }
+  const [c] = await codes(await imageDe(p.src)); if (c) { if (parCode(c).length && c !== E.code) return codeLu(c); E.code = c; chercherCode(c); }
   if (!cle() || !navigator.onLine) return cadrer(p, "");
   const debut = Date.now(), A = E.ajout = { attend: 1, src: p.src, p, code: E.code, w: neuf() }; dessiner();
   try {
     const l = await lireEtiquette(p.src, cle()); if (E.ajout !== A) return;
     if (!l.n && R.codes?.[E.code]?.e === "trouve") Object.assign(l, { n: R.codes[E.code].n, c: l.c || R.codes[E.code].c }); if (!l.n) throw new Error("ia");
     const secs = Math.max(1, Math.round((Date.now() - debut) / 1000)), brut = await carre(p, l.contour), net = await decoupe(p, l.contour);
-    if (E.ajout !== A) return; const { contour, ...w } = l; Object.assign(A, { attend: 0, lu: 1, secs, brut, net, ph: net || brut, pf: !!net, code: E.code, trouve: ressemblances(l, connus()).map(w => w.id), w: { ...A.w, ...w } }); dernier = ""; dessiner();
+    if (E.ajout !== A) return; const { contour, ...w } = l; Object.assign(A, { attend: 0, lu: 1, secs, brut, net, ph: net || brut, pf: !!net, code: E.code, trouve: ressemblances(l, connus()).map(w => w.id), w: { ...A.w, ...w } }); dernier = "";
+    const sur = serie.decider(l, [], connus(), () => 1).w; if (sur && (l.y || A.trouve.length < 2)) return reconnue(sur); dessiner();
   } catch (e) { if (E.ajout !== A) return; E.ajout = null; cadrer(p, ""); expliquer(e, () => { E.cadre = null; aller("ajout"); photographier(p); }); }
 }
 /** Étiquette arrière en petit : elle sert de souvenir, son texte est déjà lu sur la grande photo. Environ 20 Ko, car tout le fichier part à chaque synchronisation. */
@@ -745,7 +760,7 @@ function poserIci(k) {
   dessiner(); if (z.zone) dit("Rangée : " + z.n + ".");
 }
 /** Le vin reconnu garde le code-barres et, s'il n'en a pas, la photo. */
-function retenir(id) { const a = E.ajout, w = C.vin(id); if (!a || !w) return; const n = { ...w }; if (a.code && !w.ean.includes(a.code)) n.ean = [...w.ean, a.code]; if ((!w.ph || w.pw) && a.ph) Object.assign(n, { ph: a.ph, pf: a.pf, pw: null }); if (n.ean !== w.ean || n.ph !== w.ph) C.poser([["vins", n]]); E.code = ""; }
+function retenir(id, sansPhoto) { const a = E.ajout, w = C.vin(id); if (!a || !w) return; const n = { ...w }; if (a.code && !w.ean.includes(a.code)) n.ean = [...w.ean, a.code]; if (!sansPhoto && (!w.ph || w.pw) && a.ph) Object.assign(n, { ph: a.ph, pf: a.pf, pw: null }); if (n.ean !== w.ean || n.ph !== w.ph) C.poser([["vins", n]]); E.code = ""; }
 const aDroite = (rows = 3) => { const L = C.casiers(); return { x: L.length ? Math.max(...L.map(r => r.x + r.cols)) + 1 : 0, y: Math.max(rows, ...L.map(r => r.y + r.rows)) - rows }; };
 const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r => r.n); let i = 2; while (L.includes(b + " " + i)) i++; return b + " " + i; };
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
@@ -952,8 +967,14 @@ const A = {
   son(d, b) { const on = R.son === 0; garderReglages({ son: on ? 1 : 0 }); b.setAttribute("aria-pressed", on); preparerSon(); if (on) bip("code"); },
   async infosCamera() { const i = $("#linfo"); i.hidden = !i.hidden; if (!i.hidden) i.textContent = await infosCamera(); },
   async lampe(d, b) { const on = b.getAttribute("aria-pressed") !== "true"; try { await flux.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); b.setAttribute("aria-pressed", on); } catch { b.hidden = true; } }, oublierCode() { E.code = ""; dessiner(); },
-  trouveOu(d) { retenir(d.id); A.ou(d); }, trouveOuvre(d) { retenir(d.id); aller("sortie-" + d.id); }, trouvePlus(d) { retenir(d.id); E.ajout = null; A.encore(d); }, trouveFiche(d) { retenir(d.id); aller("vin-" + d.id); },
-  trouveAn(d) { const w = C.vin(d.id), a = E.ajout, y = a.w.y && a.w.y !== w.y ? a.w.y : 0; E.ajout = { ...a, trouve: null, autre: 1, w: { ...neuf(), n: w.n, c: w.c, r: w.r, cl: w.cl, acc: w.acc, tk: { app: w.tk?.app || "" }, vg: { ...w.vg }, tz: w.tz, y } }; dernier = ""; dessiner(); },
+  trouveFiche(d) { reconnue(d.id); }, regarder() { E.ajout = null; E.code = ""; aller("accueil"); }, garderVu() { E.ajout.garde = 1; dernier = ""; dessiner(); },
+  vuNon() {
+    const v = oublierVu(); if (!v) return; const { a, id } = v, L = (a.trouve || []).filter(x => x !== id);
+    if (L.length || a.lu) E.ajout = { ...a, trouve: L, autre: 1 }; else { E.ajout = null; E.code = a.code; }
+    dernier = ""; aller("ajout");
+  },
+  vuAn(d) { const v = oublierVu(); if (!v) return; E.ajout = v.a; A.trouveAn(d); if (route()[0] !== "ajout") aller("ajout"); },
+  trouveAn(d) { const w = C.vin(d.id), a = E.ajout, y = a.w.y && a.w.y !== w.y ? a.w.y : 0; E.ajout = { ...a, trouve: null, autre: 1, garde: 1, w: { ...neuf(), n: w.n, c: w.c, r: w.r, cl: w.cl, acc: w.acc, tk: { app: w.tk?.app || "" }, vg: { ...w.vg }, tz: w.tz, y } }; dernier = ""; dessiner(); },
   trouveNon() { E.ajout.trouve = null; E.ajout.autre = 1; dernier = ""; if (!E.ajout.ph && !E.ajout.lu) { E.code = E.ajout.code; E.ajout = null; } dessiner(); },
   proposerThemes() { const T = repartir(C.casiers(), C.enCave().map(b => C.vin(b.w))), u = C.poser(T.map(([id, th]) => ["cas", { ...C.casier(id), th }])); dessiner(); dit("Rangées réparties par famille. Change ce que tu veux.", u); },
   toutPlacer() {
@@ -1199,7 +1220,7 @@ function accepter(lien) {
   drive.preparer().catch(() => { }); return true;
 }
 function invitation() { if (!location.hash.startsWith("#invitation-")) return; const bon = accepter(location.hash); history.replaceState(null, "", R.fid ? "#accueil" : "#reglages"); if (!bon) setTimeout(() => dit("Ce lien d'invitation est incomplet. Demande qu'on te le renvoie."), 0); }
-addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.copie = null; E.plus = E.resa = ""; if (v !== "sortie") E.sort = ""; if (v !== "accueil" && v !== "journal") E.propose = null; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
+addEventListener("hashchange", () => { invitation(); const v = route()[0]; if (v !== "partager") E.part = { m: "", e: 0 }; E.bouge = v === "casiers"; E.suppr = ""; E.copie = null; E.plus = E.resa = ""; if (v !== "sortie") E.sort = ""; if (v !== "accueil" && v !== "journal") E.propose = null; E.champ = E.mots = E.note = E.gout = ""; if (v !== "vin" || route()[1] !== E.vu?.id) E.vu = null; if (v !== "vin") E.neufs = E.apport = null; if (v !== "cave") E.oq = ""; if (v !== "ajout" && v !== "cadrer") E.ajout = null, E.code = ""; fermerLecteur(); if (v !== "cadrer") E.cadre = null; if (!["cave", "casier", "reglage"].includes(v)) E.porte = null; if (brouillon && brouillon.h !== route().join("") && v !== "cadrer") brouillon = null; dessiner(); });
 setInterval(() => { if (!document.hidden) enFond(); }, 6e4); document.addEventListener("visibilitychange", () => { if (!document.hidden) enFond(); });
 addEventListener("online", () => { lireEnAttente(); garderReglages({ photosApres: 0 }); serieLire(); viderSuite(); synchro(false); }); addEventListener("offline", pastille);
 document.addEventListener("visibilitychange", async () => { if (document.hidden) { if (R.sale) synchro(false); return; } try { const l = await lireLocal(); if (l && fusionner(etat, l).change && !saisie()) dessiner(); } catch { } await copieDuJour(); synchro(false); });
