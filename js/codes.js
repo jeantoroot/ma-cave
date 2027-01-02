@@ -15,7 +15,7 @@ const COUL = [["S", /sparkling|champagne|cremant|effervescent|mousseux/], ["P", 
 export function lireProduit(d) {
   const p = d?.product; if (!p || d.status === 0) return { e: "inconnu" };
   const cat = (Array.isArray(p.categories_tags) ? p.categories_tags : []).join(" ").toLowerCase(), nom = sansAnnee(p.product_name_fr || p.product_name || ""), marque = sansAnnee(String(p.brands || "").split(",")[0]);
-  const vin = /wine|vins?\b|champagne|cremant/.test(cat.replace(/fruit-wines|mulled-wines|hypocras/g, "")), zb = reconnue(/\bbeers?\b|bieres?\b/.test(cat) ? "biere" : !vin && /cider|cidre|perr(?:y|ies)|mead|hydromel|liqueur|aperitif|alcoholic|hypocras|fruit-wine|mulled/.test(cat) ? "autre" : "", `${cat.replace(/[:-]/g, " ")} ${nom}`);
+  const vin = /wine|vins?\b|champagne|cremant/.test(cat.replace(/fruit-wines|mulled-wines|hypocras/g, "")), zb = reconnue(/\bbeers?\b|bieres?\b/.test(cat) ? "biere" : !vin && /cider|cidre|perr(?:y|ies)|mead|hydromel|liqueur|spirit|whisk|\brums?\b|rhum|cognac|armagnac|brand(?:y|ies)|\bgins?\b|vodka|tequila|eaux-de-vie|aperitif|alcoholic|hypocras|fruit-wine|mulled/.test(cat) ? "autre" : "", `${cat.replace(/[:-]/g, " ")} ${nom}`);
   if (cat && !zb && !/wine|vin(s|-|\b)|champagne|cremant|cidre|alcohol/.test(cat)) return { e: "autre" };
   const n = (marque && !plat(nom).includes(plat(marque)) ? marque + " " + nom : nom).trim().slice(0, 160); if (!n || vague(n)) return { e: "vague" };
   if (zb) return { e: "trouve", n, c: "", zb };

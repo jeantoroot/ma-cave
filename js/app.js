@@ -14,7 +14,7 @@ import { file, garder, photo, retirer, rate } from "./photos.js";
 import * as serie from "./serie.js";
 import { bip, preparerSon } from "./son.js";
 import { lireQr } from "./qr.js";
-import { genre, sorte, boissonSure, devine, completerBoisson, apports as gagne } from "./boissons.js";
+import { genre, sorte, boissonSure, devine, SORTES, volumeDe, completerBoisson, apports as gagne } from "./boissons.js";
 import { questions, enAttente, accepter as corriger, refuser } from "./doutes.js";
 import { lireEtiquette, lireDos, trierPhotos, situer, decrire, chercher, estimer, synthese, nommer, prixDansPages, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitFilmer } from "./reconnaitre.js";
@@ -147,7 +147,7 @@ if (!("closedBy" in HTMLDialogElement.prototype)) $("#volet").addEventListener("
 let remplace = false; const hauteurs = new Map(), pile = []; // position de chaque écran visité, rendue au retour en arrière
 /** Les couleurs de l'univers affiché : bière, autre boisson, ou rien pour le vin et les écrans communs. */
 function habit(v, a) {
-  const commun = v === "accueil" && (C.enCave().length || C.sorties().length), w = v === "ajout" ? E.ajout?.w : ["vin", "modifier", "sortie", "note"].includes(v) ? C.vin(a) || C.vin(etat.bts[a]?.w) : null, g = v === "boissons" ? a === "b" ? "b" : "a" : commun ? "n" : genre(w), r = document.documentElement;
+  const commun = v === "accueil" && (C.enCave().length || C.sorties().length), w = v === "ajout" ? E.ajout?.w : ["vin", "modifier", "sortie", "note"].includes(v) ? C.vin(a) || C.vin(etat.bts[a]?.w) : null, g = v === "boissons" ? SORTES[a] ? a : "a" : commun ? "n" : genre(w), r = document.documentElement;
   if (v === "boissons" && E.bg !== g) { E.bg = g; E.bq = ""; } if ((r.dataset.u || "") === g) return; if (g) r.dataset.u = g; else delete r.dataset.u;
   $("meta[name=theme-color]").content = getComputedStyle(r).getPropertyValue("--wine").trim();
 }
@@ -765,9 +765,9 @@ const LOTS = { reste: w => ({ prix: prixAncien(w), primes: !!E.scriptV && aPrime
 const nombre = s => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return n > 0 ? n : 0; };
 /** Autre boisson ou bière : ses propres champs, ceux du vin restent vides. */
 const lireBoisson = (d, w, sur) => { const m = nombre(d.m), g = d.g, y = nombre(d.y), entre = entree(d.da, d.dm);
-  return { ...w, n: d.n.trim(), zb: { ...(w.zb?.g === g ? w.zb : {}), g, t: d.zt || devine(g, d.n), p: d.zp && d.zp === w.zb?.p + "-01" ? w.zb.p : d.zp || "", i: nombre(d.zi), cs: d.zt === undefined ? w.zb ? w.zb.cs : w.cl === 75 : !sur && w.zb?.cs && (nombre(d.cl) || w.cl) === w.cl }, y, tz: 0, c: "", r: (d.r || "").trim(), b: nombre(d.b), cl: d.zt === undefined ? w.cl === 75 && g === "b" ? 33 : w.cl : nombre(d.cl) || (g === "b" ? 33 : 75), ...(entre && !memeEntree(entre, w.tv) ? { tv: entre } : {}), tk: { ...w.tk, app: "", cep: "", deg: d.deg ?? w.tk?.deg ?? "", srv: d.srv ?? w.tk?.srv ?? "" }, vg: { ...w.vg, nom: d.vn ?? w.vg?.nom ?? "" }, h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] }; };
+  return { ...w, n: d.n.trim(), zb: { ...(w.zb?.g === g ? w.zb : {}), g, t: d.zt || devine(g, d.n), p: d.zp && d.zp === w.zb?.p + "-01" ? w.zb.p : d.zp || "", i: nombre(d.zi), a: d.za === undefined ? w.zb?.a : nombre(d.za), cs: g !== genre(w) ? [33, 70, 75].includes(w.cl) : d.zt === undefined ? w.zb?.cs : !sur && w.zb?.cs && (nombre(d.cl) || w.cl) === w.cl }, y, tz: 0, c: "", r: (d.r || "").trim(), b: nombre(d.b), cl: g !== genre(w) ? [33, 70, 75].includes(w.cl) ? volumeDe(g) : w.cl : d.zt === undefined ? w.cl : nombre(d.cl) || volumeDe(g), ...(entre && !memeEntree(entre, w.tv) ? { tv: entre } : {}), tk: { ...w.tk, app: "", cep: "", deg: d.deg ?? w.tk?.deg ?? "", srv: d.srv ?? w.tk?.srv ?? "" }, vg: { ...w.vg, nom: d.vn ?? w.vg?.nom ?? "" }, h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] }; };
 const lireForm = (f, w = {}) => {
-  const d = Object.fromEntries(new FormData(f)); if (d.g) return lireBoisson(d, w, f.dataset.f === "modifier"); if (w.zb) { w = { ...w, zb: null, cl: w.cl === 33 ? 75 : w.cl, tk: { ...w.tk, deg: d.deg ?? w.tk?.deg ?? "" }, vg: { ...w.vg, nom: d.vn ?? w.vg?.nom ?? "" } }; delete d.deg; for (const k of ["f", "t", "c", "r"]) d[k] ??= ""; }
+  const d = Object.fromEntries(new FormData(f)); if (d.g) return lireBoisson(d, w, f.dataset.f === "modifier"); if (w.zb) { w = { ...w, zb: null, cl: [33, 70].includes(w.cl) ? 75 : w.cl, tk: { ...w.tk, deg: d.deg ?? w.tk?.deg ?? "" }, vg: { ...w.vg, nom: d.vn ?? w.vg?.nom ?? "" } }; delete d.deg; if (["33", "70"].includes(d.cl)) d.cl = "75"; for (const k of ["f", "t", "c", "r"]) d[k] ??= ""; }
   let a = nombre(d.f) || nombre(d.t), b = nombre(d.t) || nombre(d.f); if (a > b) [a, b] = [b, a]; const m = nombre(d.m);
   const y = nombre(d.y), g = approx(w), moi = b && !(a === w.f && b === w.t), entre = entree(d.da, d.dm);
   return { ...w, n: d.n.trim(), y, tz: !y && d.tz ? 1 : 0, ...(entre ? memeEntree(entre, w.tv) ? {} : { tv: entre } : d.da === "" && w.tv ? { tv: null } : {}), c: d.c, r: d.r.trim(), b: nombre(d.b), cl: nombre(d.cl) || 75, ...(g ? moi ? { f: a, t: b, tw: null, fe: "moi", fx: "" } : {} : a !== (w.f || 0) || b !== (w.t || 0) ? b ? (({ f, t, fe, fx, po }) => ({ f, t, fe, fx, po }))(maPeriode(w, a, b)) : { f: a, t: b, fe: "", fx: "" } : {}), ...(d.deg !== undefined ? { te: d.cep.trim() === w.tk?.cep ? w.te : 0, tk: { app: d.app, cep: d.cep, deg: d.deg, srv: d.srv, car: d.car }, vg: { nom: d.vn, com: d.vc, txt: d.vt, url: d.vu }, sav: d.sav.split("\n").map(x => x.trim()).filter(Boolean) } : d.app !== undefined ? { tk: { ...w.tk, app: d.app, cep: d.cep }, vg: { ...w.vg, nom: d.vn } } : {}), h: m && m !== (w.h?.length ? valeur(w) : 0) ? [...(w.h || []), { d: Date.now(), v: m, s: "" }] : w.h || [] };
@@ -791,7 +791,7 @@ function poserIci(k) {
   dessiner(); if (z.zone) dit("Rangée : " + z.n + ".");
 }
 /** Le vin reconnu garde le code-barres et, s'il n'en a pas, la photo. */
-function retenir(id, sansPhoto) { const a = E.ajout, w = C.vin(id); if (!a || !w) return; const n = { ...w }; if (a.code && !w.ean.includes(a.code)) n.ean = [...w.ean, a.code]; if (!sansPhoto && (!w.ph || w.pw) && a.ph) Object.assign(n, { ph: a.ph, pf: a.pf, pw: null }); if (n.ean !== w.ean || n.ph !== w.ph) C.poser([["vins", n]]); E.code = ""; }
+function retenir(id, sansPhoto) { const a = E.ajout, w = C.vin(id); if (!a || !w) return; const n = { ...w }; if (a.code && !w.ean.includes(a.code)) n.ean = [...w.ean, a.code]; if (!sansPhoto && (!w.ph && !w.mq?.ph || w.pw) && a.ph) Object.assign(n, { ph: a.ph, pf: a.pf, pw: null }); if (n.ean !== w.ean || n.ph !== w.ph) C.poser([["vins", n]]); E.code = ""; }
 const aDroite = (rows = 3) => { const L = C.casiers(); return { x: L.length ? Math.max(...L.map(r => r.x + r.cols)) + 1 : 0, y: Math.max(rows, ...L.map(r => r.y + r.rows)) - rows }; };
 const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r => r.n); let i = 2; while (L.includes(b + " " + i)) i++; return b + " " + i; };
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
@@ -837,7 +837,13 @@ const A = {
   ouvrirResa(d) { const b = etat.bts[d.id]; if (!b || b.s) return; E.sort = b.id; aller("sortie-" + b.w); },
   encore(d) { const [b] = bouteilles(d.id, 1); C.poser([b]); ranger([b[1].id]); }, plusSimple() { E.humeur = "simple"; E.tour = 0; aller("accueil"); },
   /** Un seul geste, sauf s'il y a une raison de réfléchir avant. */
-  ouvre(d) { if (X.prudence(d.id)) return aller("sortie-" + d.id); sortir(d.id, { w: "Bue" }); }, ouvreQuand(d) { sortir(d.id, { w: "Bue" }); },
+  /** Un spiritueux ouvert reste en cave : on note seulement la date. Il en sort quand la bouteille est finie. */
+  entamer(d) {
+    const L = C.enCave(d.id), b = d.b ? etat.bts[d.b] : C.plan()[E.ring]?.w === d.id ? C.plan()[E.ring] : L.find(b => !b.xo && !resas.active(b)) || L.find(b => !b.xo); if (!b || b.s) return;
+    const mot = resas.active(b) ? " Elle était réservée." : "", u = C.poser([["bts", { ...b, xo: b.xo ? null : Date.now() }]]); dessiner(); dit(b.xo ? "Notée comme pas encore ouverte." : `Ouverte aujourd'hui. Elle reste dans ta cave.${mot}`, u);
+  },
+  finir(d) { const b = etat.bts[d.b]; if (!b || b.s) return; E.sort = b.id; aller("sortie-" + b.w); },
+  ouvre(d) { if (genre(C.vin(d.id)) === "s") { const k = C.plan()[E.ring], b = k?.w === d.id ? k : null; return b?.xo ? A.finir({ b: b.id }) : A.entamer(d); } if (X.prudence(d.id)) return aller("sortie-" + d.id); sortir(d.id, { w: "Bue" }); }, ouvreQuand(d) { sortir(d.id, { w: "Bue" }); },
   voirLendemain() { montrer("#lendemain"); },
   pasNoter(d) { const b = etat.bts[d.id]; C.poser([["bts", { ...b, s: { ...b.s, z: 1 } }]]); dessiner(); },
   moment(d, e) { const f = e.closest("form"), i = f.elements.q; i.value = i.value === d.v ? "" : d.v; peindre(f); noter(f); },
@@ -926,7 +932,7 @@ const A = {
   entree(d) { const w = C.vin(d.id), tv = d.v === "ok" ? { ...w.tv, s: "moi" } : entree(d.v); if (!tv) return; const u = C.poser([["vins", { ...w, tv }]]); dessiner(); dit(d.v === "ok" ? "Date confirmée." : `Noté : chez toi depuis ${quandEntree(tv)}.`, u); },
   sansAn(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, tz: 1 }]]); dessiner(); dit("Noté : sans millésime.", u); },
   /** Le nom vient du code-barres : il reste l'année et l'étiquette à vérifier. */
-  prendreCode() { const x = R.codes?.[E.code]; if (x?.e !== "trouve") return; fermerLecteur(); E.ajout = { w: { ...neuf(), n: x.n, c: x.c, ...(x.zb ? { zb: x.zb, cl: x.zb.g === "b" ? 33 : 75 } : {}) }, code: E.code, msg: `Nom trouvé avec le code-barres, d'après ${x.s}. Vérifie-le${x.zb ? "" : ", puis ajoute l'année"}.`, lien: x.u }; dernier = ""; aller("ajout"); },
+  prendreCode() { const x = R.codes?.[E.code]; if (x?.e !== "trouve") return; fermerLecteur(); E.ajout = { w: { ...neuf(), n: x.n, c: x.c, ...(x.zb ? { zb: x.zb, cl: volumeDe(x.zb.g) } : {}) }, code: E.code, msg: `Nom trouvé avec le code-barres, d'après ${x.s}. Vérifie-le${x.zb ? "" : ", puis ajoute l'année"}.`, lien: x.u }; dernier = ""; aller("ajout"); },
   oterDos(d) { if (!d.id) { garderForm(); E.ajout.w = { ...E.ajout.w, to: "", tp: 0 }; return dessiner(); } const u = C.poser([["vins", { ...C.vin(d.id), to: "", tp: 0 }]]); dessiner(); dit("Photo de derrière supprimée. Ce qui a été lu reste.", u); },
   mots(d) { E.mots = E.mots === d.id ? "" : d.id; brouillon = null; dessiner(); },
   plus(d) { E.plus = E.plus === d.id ? "" : d.id; brouillon = null; dessiner(); if (E.plus) montrer("#special"); }, provenance(d, e) { const f = e.closest("form"); f.elements.pq.value = d.v; f.querySelectorAll("[data-a=provenance]").forEach(b => b.setAttribute("aria-pressed", b === e)); noter(f); },

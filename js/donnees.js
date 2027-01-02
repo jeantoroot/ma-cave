@@ -60,7 +60,7 @@ const anciens = L => (Array.isArray(L) ? L : []).slice(-12).map(p => ({ d: nb(p?
 export function propre(t, id, r) {
   const u = nb(r.u, 1e14) || 1;
   if (r.del) { return { id, del: 1, u }; }
-  const z = t === "vins" && boissonSure(r.zb); if (z) r = { ...r, c: "", si: null, tw: null, f: 0, t: 0, po: null, qs: (Array.isArray(r.qs) ? r.qs : []).filter(q => ["deg", "cl", "zt"].includes(q?.k)) }; // ni couleur, ni apogée, ni goût de vin
+  const z = t === "vins" && boissonSure(r.zb, r.n); if (z) r = { ...r, c: "", si: null, tw: null, f: 0, t: 0, po: null, qs: (Array.isArray(r.qs) ? r.qs : []).filter(q => ["deg", "cl", "zt"].includes(q?.k)) }; // ni couleur, ni apogée, ni goût de vin
   const g = t === "vins" ? garde(r) : null;
   if (t === "vins") return {
     // zb : pas un vin, voir boissons.js. tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos (tp : recadrée).
@@ -72,8 +72,8 @@ export function propre(t, id, r) {
     acc: (Array.isArray(r.acc) ? r.acc : []).slice(0, 9).map(a => txt(a, 80)),
     tk: fiche(r.tk, { app: 80, cep: 120, deg: 20, srv: 30, car: 80 }), vg: { ...fiche(r.vg, { nom: 100, com: 80, txt: 600 }), url: lien(r.vg?.url) }, sav: (Array.isArray(r.sav) ? r.sav : []).slice(0, 3).map(a => txt(a, 300)).filter(Boolean), fo: ["web", "est"].includes(r.fo) ? r.fo : "", fw: nb(r.fw, 1e14), ...(lien(r.fk?.u) ? { fk: { t: txt(r.fk.t, 120), u: lien(r.fk.u) } } : {}),
     ...manquantes(r), ph: imageSure(r.ph), pf: r.pf ? 1 : 0, pw: r.pw && lien(r.pw.u) ? { t: txt(r.pw.t, 120), u: lien(r.pw.u), y: nb(r.pw.y, 2200) } : null, ean: (Array.isArray(r.ean) ? r.ean : []).map(String).filter(c => /^\d{13}$/.test(c)).slice(0, 6), dos: fiche(r.dos, { cep: 120, deg: 20, srv: 60, gar: 160, txt: 500 }), todo: r.todo ? 1 : 0 };
-  // « xr » (réservation) se place avant « w », pour la même raison.
-  if (t === "bts") return { id, u, ...(resaSure(r.xr) ? { xr: resaSure(r.xr) } : {}), w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
+  // « xr » (réservation) et « xo » (date d'ouverture d'un spiritueux, qui reste en cave) se placent avant « w », pour la même raison.
+  if (t === "bts") return { id, u, ...(resaSure(r.xr) ? { xr: resaSure(r.xr) } : {}), ...(nb(r.xo, 1e14) ? { xo: nb(r.xo, 1e14) } : {}), w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
     s: r.s ? { d: nb(r.s.d, 1e14) || 1, w: txt(r.s.w, 30), n: Math.min(5, nb(r.s.n)), o: txt(r.s.o, 40), p: txt(r.s.p, 80), c: txt(r.s.c, 600), ...(["jeune", "point", "tard"].includes(r.s.q) ? { q: r.s.q } : {}), ...(r.s.z ? { z: 1 } : {}) } : null };
   if (t === "cas") return { id, u, ...(r.zone ? { zone: 1 } : {}), n: txt(r.n, 40), cols: Math.min(14, Math.ceil(nb(r.cols))) || 6, rows: Math.min(20, Math.ceil(nb(r.rows))) || 3,
     mat: ["metal", "plastique", "bois"].includes(r.mat) ? r.mat : "metal", x: nb(r.x, 200), y: nb(r.y, 200), th: (Array.isArray(r.th) ? r.th : []).slice(0, 20).map(t => txt(t, 10)) };
@@ -116,7 +116,7 @@ export function creerCave(etat, surChangement = () => { }) {
     toutes: () => Object.values(etat.bts).filter(b => !b.del && C.vin(b.w)),
     enCave: id => C.toutes().filter(b => !b.s && (!id || b.w === id)),
     sorties: () => C.toutes().filter(b => b.s).sort((a, b) => b.s.d - a.s.d || (a.id < b.id ? -1 : 1)),
-    /** Toutes les fiches en cave, ou un seul genre : « » vins, « a » autres boissons, « b » bières. */
+    /** Toutes les fiches en cave, ou un seul genre : « » vins, « a » autres boissons, « b » bières, « s » spiritueux. */
     fiches(g) { const s = new Set(C.enCave().map(b => b.w)), L = [...s].map(C.vin); return g === undefined ? L : L.filter(w => genre(w) === g); },
     /** Les vins seulement : compteurs, apogée, accords et recherches les concernent eux. */
     vins: () => C.fiches(""),
@@ -163,11 +163,11 @@ export function reunir(vins) {
 
 export const provenance = w => !w.pr ? "" : (w.pr.q === "a" ? "Achetée : " : "Offerte par ") + w.pr.v;
 export function csv(C) {
-  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Douceur", "Corps", "Style", "Arômes", "Mes mots", "Ma note", "Réservée pour", "Provenance", "À racheter", "Coup de cœur", "Distinctions", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire", "Catégorie", "Type", "À consommer avant", "Amertume (IBU)"]];
+  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Douceur", "Corps", "Style", "Arômes", "Mes mots", "Ma note", "Réservée pour", "Provenance", "À racheter", "Coup de cœur", "Distinctions", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire", "Catégorie", "Type", "À consommer avant", "Amertume (IBU)", "Âge (ans)", "Ouverte le"]];
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, b.xr && !b.xr.n ? [b.xr.o, b.xr.d, b.xr.t].filter(Boolean).join(", ") : "", provenance(w), w.rp ? "oui" : "", w.rc ? "oui" : "", (w.or || []).map(p => p.d + ", " + p.s).join(" ; "), w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c, GENRES[genre(w)], sorte(w)?.l || "", w.zb?.p || "", w.zb?.i || ""]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, b.xr && !b.xr.n ? [b.xr.o, b.xr.d, b.xr.t].filter(Boolean).join(", ") : "", provenance(w), w.rp ? "oui" : "", w.rc ? "oui" : "", (w.or || []).map(p => p.d + ", " + p.s).join(" ; "), w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c, GENRES[genre(w)], sorte(w)?.l || "", w.zb?.p || "", w.zb?.i || "", w.zb?.a || "", b.xo ? new Date(b.xo).toLocaleDateString("fr-FR") : ""]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }

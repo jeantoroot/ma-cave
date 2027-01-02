@@ -2,7 +2,7 @@
 import { valeur, stade, norm } from "./donnees.js";
 import { genre, limite } from "./boissons.js";
 
-export const THEMES = { vite: "À boire vite", fete: "Jours de fête", garde: "Garde et belles bouteilles", rouge: "Rouges", clair: "Blancs, rosés et doux", bulles: "Bulles", autres: "Autres boissons et bières" };
+export const THEMES = { vite: "À boire vite", fete: "Jours de fête", garde: "Garde et belles bouteilles", rouge: "Rouges", clair: "Blancs, rosés et doux", bulles: "Bulles", autres: "Bières, spiritueux et autres" };
 
 /** Thèmes qui conviennent à un vin, du meilleur au moins bon. */
 export function envies(w, an = new Date().getFullYear()) {
