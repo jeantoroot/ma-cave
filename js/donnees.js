@@ -3,11 +3,13 @@
 import { debut } from "./annees.js";
 import { boissonSure, genre, sorte, GENRES } from "./boissons.js";
 import { bonProfil, profil } from "./profil.js";
+import { estNumero } from "./phototheque.js";
 export const TABLES = ["vins", "bts", "cas", "reg"];
 export const vide = () => ({ v: 1, vins: {}, bts: {}, cas: {}, reg: {} });
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-const plusRecent = (a, b) => a.u !== b.u ? a.u > b.u : JSON.stringify(a) > JSON.stringify(b);
+// À date égale, la fiche qui a ses photos l'emporte sur celle qui les attend encore.
+const plusRecent = (a, b) => a.u !== b.u ? a.u > b.u : !a.mq !== !b.mq ? !a.mq : JSON.stringify(a) > JSON.stringify(b);
 
 /** Fusionne `autre` dans `etat`. Dit si `etat` a changé et si `autre` était en retard. */
 export function fusionner(etat, autre) {
@@ -35,6 +37,8 @@ const lien = u => /^https:\/\//.test(u || "") ? txt(u, 2000) : "";
 const fiche = (o, champs) => Object.fromEntries(Object.entries(champs).map(([k, n]) => [k, txt(o?.[k], n).trim()]));
 
 const imageSure = x => /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(x || "") ? x : "";
+/** Photos pas encore reçues sur cet appareil, voir phototheque.js. */
+const manquantes = r => { const o = {}; for (const k of ["ph", "to"]) if (!imageSure(r[k])) { const n = estNumero(r[k]) ? r[k] : r.mq?.[k]; if (estNumero(n)) o[k] = n; } return Object.keys(o).length ? { mq: o } : {}; };
 /** Vin sans millésime : une durée de garde en années, comptée depuis l'entrée en cave. Les années calculées servent
     seulement de repère pour les listes et les rappels. Une année notée ensuite efface cette durée. */
 function garde(r) {
@@ -53,7 +57,7 @@ const questionsSures = L => (Array.isArray(L) ? L : []).slice(-8).map(q => ({ k:
 /** Prix en ligne des recherches précédentes, pour suivre leur évolution. */
 const anciens = L => (Array.isArray(L) ? L : []).slice(-12).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), y: nb(p?.y, 2200) })).filter(p => p.d && p.v);
 /** Remet une fiche dans sa forme exacte : mêmes champs, même ordre, valeurs sûres. */
-function propre(t, id, r) {
+export function propre(t, id, r) {
   const u = nb(r.u, 1e14) || 1;
   if (r.del) { return { id, del: 1, u }; }
   const z = t === "vins" && boissonSure(r.zb, r.n); if (z) r = { ...r, c: "", si: null, tw: null, f: 0, t: 0, po: null, qs: null }; // ni couleur, ni apogée, ni goût de vin
@@ -67,7 +71,7 @@ function propre(t, id, r) {
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200), ...(anciens(r.px.p).length ? { p: anciens(r.px.p) } : {}) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
     acc: (Array.isArray(r.acc) ? r.acc : []).slice(0, 9).map(a => txt(a, 80)),
     tk: fiche(r.tk, { app: 80, cep: 120, deg: 20, srv: 30, car: 80 }), vg: { ...fiche(r.vg, { nom: 100, com: 80, txt: 600 }), url: lien(r.vg?.url) }, sav: (Array.isArray(r.sav) ? r.sav : []).slice(0, 3).map(a => txt(a, 300)).filter(Boolean), fo: ["web", "est"].includes(r.fo) ? r.fo : "", fw: nb(r.fw, 1e14), ...(lien(r.fk?.u) ? { fk: { t: txt(r.fk.t, 120), u: lien(r.fk.u) } } : {}),
-    ph: imageSure(r.ph), pf: r.pf ? 1 : 0, pw: r.pw && lien(r.pw.u) ? { t: txt(r.pw.t, 120), u: lien(r.pw.u), y: nb(r.pw.y, 2200) } : null, ean: (Array.isArray(r.ean) ? r.ean : []).map(String).filter(c => /^\d{13}$/.test(c)).slice(0, 6), dos: fiche(r.dos, { cep: 120, deg: 20, srv: 60, gar: 160, txt: 500 }), todo: r.todo ? 1 : 0 };
+    ...manquantes(r), ph: imageSure(r.ph), pf: r.pf ? 1 : 0, pw: r.pw && lien(r.pw.u) ? { t: txt(r.pw.t, 120), u: lien(r.pw.u), y: nb(r.pw.y, 2200) } : null, ean: (Array.isArray(r.ean) ? r.ean : []).map(String).filter(c => /^\d{13}$/.test(c)).slice(0, 6), dos: fiche(r.dos, { cep: 120, deg: 20, srv: 60, gar: 160, txt: 500 }), todo: r.todo ? 1 : 0 };
   // « xr » (réservation) et « xo » (date d'ouverture d'un spiritueux, qui reste en cave) se placent avant « w », pour la même raison.
   if (t === "bts") return { id, u, ...(resaSure(r.xr) ? { xr: resaSure(r.xr) } : {}), ...(nb(r.xo, 1e14) ? { xo: nb(r.xo, 1e14) } : {}), w: txt(r.w, 60), k: /^[\w-]+:\d+:\d+$/.test(r.k || "") ? r.k : "",
     s: r.s ? { d: nb(r.s.d, 1e14) || 1, w: txt(r.s.w, 30), n: Math.min(5, nb(r.s.n)), o: txt(r.s.o, 40), p: txt(r.s.p, 80), c: txt(r.s.c, 600), ...(["jeune", "point", "tard"].includes(r.s.q) ? { q: r.s.q } : {}), ...(r.s.z ? { z: 1 } : {}) } : null };
@@ -80,7 +84,7 @@ function propre(t, id, r) {
 /** Vérifie un fichier de cave (Drive ou import) avant de l'utiliser. */
 export function lire(texte) {
   const d = typeof texte === "string" ? JSON.parse(texte) : texte;
-  if (d?.app !== "ma-cave" || d.v !== 1) throw new Error("format");
+  if (d?.app !== "ma-cave" || ![1, 2].includes(d.v)) throw new Error("format");
   const e = vide();
   for (const t of TABLES) for (const [id, r] of Object.entries(d[t] || {})) {
     if (!/^[\w-]{1,60}$/.test(id) || ["__proto__", "constructor", "prototype"].includes(id) || !r || typeof r !== "object") continue;
@@ -177,9 +181,9 @@ export function completer(etat, brut) {
   for (const x of Object.values(d.vins)) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
     for (const k of ["y", "c", "r", "b"]) if (x[k] && !(k === "y" && w.tz) && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
-    if (x.ph && x.ph !== w.ph && (!w.ph || w.pw && x.pw && brut.vins[x.id]?.rem)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // jamais à la place d'une photo ; « rem » : meilleure que l'image du web en place
+    if (x.ph && x.ph !== w.ph && (!w.ph && !w.mq?.ph || w.pw && x.pw && brut.vins[x.id]?.rem)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // jamais à la place d'une photo ; « rem » : meilleure que l'image du web en place
     if (brut.vins[x.id].moi === 1) { // photos prises par lui : elles remplacent une image du web, jamais une photo déjà à lui
-      if (x.ph && (!w.ph || w.pw)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: null }); if (x.to && !w.to) Object.assign(n, { to: x.to, tp: x.tp });
+      if (x.ph && (!w.ph && !w.mq?.ph || w.pw)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: null }); if (x.to && !w.to && !w.mq?.to) Object.assign(n, { to: x.to, tp: x.tp });
       n.ean = [...new Set([...w.ean, ...x.ean])]; if (x.qr && !w.qr) n.qr = x.qr;
     }
     if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => p.u ? q.u === p.u : q.d === p.d && q.s === p.s))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.ra && !n.y && !w.ra) n.ra = x.ra; if (x.to && !w.to) n.to = x.to;
@@ -205,6 +209,16 @@ export function completer(etat, brut) {
   return R;
 }
 
+/** Un vin qui change de couleur : ce qui a été trouvé ou estimé pour l'ancienne couleur s'en va. Ce qu'il a saisi, et ce qui vient de l'étiquette, reste. */
+export function autreCouleur(avant, w) {
+  if (!avant.c || !w.c || avant.c === w.c || w.zb) return w; const n = { ...w, tk: { ...w.tk } }, sur = { o: {} };
+  for (const k of ["d", "p", "m", "a"]) if (["moi", "dos"].includes(w.si?.o?.[k])) { sur[k] = w.si[k]; sur.o[k] = w.si.o[k]; } n.si = Object.keys(sur.o).length ? sur : null;
+  if (!["moi", "dos"].includes(w.fe)) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [], po: null }); else if (w.po && w.po.e !== "dos") n.po = null;
+  if (w.fo) for (const k of ["srv", "car"]) if (w.tk?.[k] && w.tk[k] === avant.tk?.[k]) n.tk[k] = "";
+  if (w.te && w.tk?.cep === avant.tk?.cep) { n.tk.cep = ""; n.te = 0; }
+  return Object.assign(n, { fk: null, fw: 0, px: null, pd: 0, od: 0, acc: [], h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) });
+}
+
 const CORR = { n: "Nom", y: "Millésime", c: "Couleur", r: "Région", cl: "Contenance", app: "Appellation", cep: "Cépages", deg: "Degré", vn: "Vigneron" };
 /** Corrections qu'il a validées, lues sur l'étiquette : elles remplacent ce qui est noté. Renvoie les fiches corrigées et ce qui change.
     Une autre année rend caducs la période, le prix en ligne et les médailles trouvés pour l'ancienne, jamais ce qu'il a noté lui-même. */
@@ -221,7 +235,7 @@ export function corrections(etat, K) {
       dire("y", w.y || (w.tz ? "sans millésime" : ""), y || "sans millésime"); n.y = y; n.tz = y ? 0 : 1;
       n.fw = 0; if (!["moi", "dos"].includes(w.fe)) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [], po: null }); Object.assign(n, { px: null, pd: 0, od: 0, h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) });
     }
-    if (L.length) { V[id] = n; T.push(...L.map(l => `${n.n}. ${l}`)); }
+    if (L.length) { V[id] = autreCouleur(w, n); T.push(...L.map(l => `${n.n}. ${l}`)); }
   } return { V, T };
 }
 const COULEURS = { R: "rouge", B: "blanc", P: "rosé", S: "bulles", D: "doux", O: "orange" };
