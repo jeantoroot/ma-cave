@@ -58,7 +58,7 @@ function expliquer(e, encore) {
 }
 
 // ---------- État
-const E = { bq: "", sq: "", sd: "", serie: null, minis: {}, humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", vite: 0, repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", copies: [], copie: null, propose: null, plus: "", resa: "", sort: "", auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
+const E = { bq: "", sq: "", sd: "", serie: null, minis: {}, humeur: "diner", hq: "", tour: 0, plat: "", tourP: 0, groupes: [], q: "", filtre: "tous", tri: "apogee", lum: "", oq: "", porte: null, bouge: false, ring: "", ajout: null, cadre: null, cherche: "", lot: null, rien: false, suppr: "", code: "", repas: "", ic: null, iq: "", neufs: null, apport: null, maj: [], suite: [], champ: "", part: { m: "", e: 0 }, prix: "", lotP: null, cr: [], pan: 0, tousPlats: 0, gout: "", copies: [], copie: null, propose: null, plus: "", resa: "", sort: "", auto: "", sansCam: 0, note: "", codeLit: "", dosLit: "", mots: "" };
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
@@ -98,7 +98,7 @@ async function synchro(geste) {
 }
 // Google exige un geste pour rouvrir la session : on profite du premier toucher, puis des enregistrements.
 // L'onglet « Scanner » ouvre directement l'appareil photo, si l'accès a déjà été donné.
-document.addEventListener("click", async e => { if (!e.target.closest("nav .cam") || !saitFilmer()) return; try { if ((await navigator.permissions.query({ name: "camera" })).state !== "granted") return; } catch { return; } await attendre(60); if (route()[0] === "ajout" && !E.ajout) scanner(); });
+document.addEventListener("click", async e => { if (!e.target.closest("nav .cam, .photo") || !saitFilmer()) return; try { if ((await navigator.permissions.query({ name: "camera" })).state !== "granted") return; } catch { return; } await attendre(60); if (route()[0] === "ajout" && !E.ajout) scanner(); });
 document.addEventListener("click", e => { if (R.fid && navigator.onLine && !drive.connecte() && (!refuse || e.target.closest(".sync")) && !e.target.closest("[data-a=synchro],a[target],input[type=file],label.file,label.shot")) { synchro(true); } }, true);
 
 // Toucher l'onglet déjà ouvert remonte en haut. La recherche et les filtres ne bougent pas.
@@ -133,7 +133,7 @@ if (!("closedBy" in HTMLDialogElement.prototype)) $("#volet").addEventListener("
 let remplace = false; const hauteurs = new Map(), pile = []; // position de chaque écran visité, rendue au retour en arrière
 /** Les couleurs de l'univers affiché : bière, autre boisson, ou rien pour le vin et les écrans communs. */
 function habit(v, a) {
-  const w = v === "ajout" ? E.ajout?.w : ["vin", "modifier", "sortie", "note"].includes(v) ? C.vin(a) || C.vin(etat.bts[a]?.w) : null, g = v === "boissons" ? a === "b" ? "b" : "a" : genre(w), r = document.documentElement;
+  const commun = v === "accueil" && (C.enCave().length || C.sorties().length), w = v === "ajout" ? E.ajout?.w : ["vin", "modifier", "sortie", "note"].includes(v) ? C.vin(a) || C.vin(etat.bts[a]?.w) : null, g = v === "boissons" ? a === "b" ? "b" : "a" : commun ? "n" : genre(w), r = document.documentElement;
   if (v === "boissons" && E.bg !== g) { E.bg = g; E.bq = ""; } if ((r.dataset.u || "") === g) return; if (g) r.dataset.u = g; else delete r.dataset.u;
   $("meta[name=theme-color]").content = getComputedStyle(r).getPropertyValue("--wine").trim();
 }
@@ -148,7 +148,7 @@ function dessiner() {
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; f.querySelectorAll("input[type=checkbox]").forEach(x => x.checked = x.name in brouillon.v); peindre(f); } }
   if (v !== "modifier" && v !== "cadrer") E.gf = null;
   const onglet = { vin: "vins", boissons: "vins", achats: "vins", reservations: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", sansan: "vins", portrait: "cave", stats: "cave", composition: "cave", serie: "cave", photos: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
-  $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
+  $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Bouteilles", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   voletStats(v); ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
   if (!meme && dernier && !remplace) { hauteurs.set(dernier, y); if (pile.at(-1) === h) { pile.pop(); haut = hauteurs.get(h) || 0; } else { pile.push(dernier); if (pile.length > 40) pile.shift(); } }
@@ -758,7 +758,7 @@ const A = {
   statBut(d) { garderReglages({ statBut: d.k }); dessiner(); }, statNon(d) { garderReglages({ statNon: d.k ? [...new Set([...(R.statNon || []), d.k])] : [] }); dessiner(); },
   fermerBilan() { $("#bilan").close(); }, voirBilan() { const v = compte?.voir; $("#bilan").close(); if (v) aller(v); },
   annulerBilan() { compte?.u?.(); E.maj = []; if (E.filtre === "maj") E.filtre = "tous"; dessiner(); rendu("Import annulé", ["Ta cave est comme avant."]); },
-  humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, tourner() { E.tour += 3; dessiner(); }, ouvrir(d) { E.suite = [...new Set([...document.querySelectorAll($("#volet").open ? "#volet [data-a=ouvrir]" : "#app [data-a=ouvrir]")].map(b => b.dataset.id))]; aller("vin-" + d.id); }, voir(d) { E.cr = []; E.filtre = d.k; E.q = d.q || ""; E.hq = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
+  humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, ouvrir(d) { E.suite = [...new Set([...document.querySelectorAll($("#volet").open ? "#volet [data-a=ouvrir]" : "#app [data-a=ouvrir]")].map(b => b.dataset.id))]; aller("vin-" + d.id); }, voir(d) { E.cr = []; E.filtre = d.k; E.q = d.q || ""; E.hq = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
   retour() { const v = route()[0]; if (v === "ajout") { E.ajout = null; brouillon = null; dessiner(); } else if (v === "casier") { E.ring = ""; aller("cave"); } else if (v === "note") aller("journal"); else if (history.length > 1) history.back(); else aller("accueil"); },
   casier(d) {
     if (E.porte && C.casier(d.id)?.zone) return poserIci(d.id + ":0:0");
@@ -868,7 +868,8 @@ const A = {
   plat(d) { E.plat = d.k === "mer" ? "Fruits de mer" : FAMILLES[d.k].l; E.tourP = 0; dessiner(); }, tournerPlat() { E.tourP += 3; $("#ouvrir").innerHTML = X.ouvrirQuoi(); },
   separer(d) { const w = C.vin(d.id), k = cleVin(w), L = C.vins().filter(x => cleVin(x) === k && !x.sp), u = C.poser(L.map(x => ["vins", { ...x, sp: 1 }])); dessiner(); dit("Vins séparés dans la liste.", u); },
   reunirVin(d) { const w = C.vin(d.id), k = cleVin(w), L = Object.values(etat.vins).filter(x => !x.del && x.sp && cleVin(x) === k), u = C.poser(L.map(x => ["vins", { ...x, sp: 0 }])); dessiner(); dit("Millésimes réunis dans la liste.", u); },
-  autresVite() { E.vite += 3; dessiner(); },
+  autresIdees() { E.tour += 3; $("#ouvrir").innerHTML = X.ouvrirQuoi(); },
+  rayon(d) { E.bg = d.g; E.bq = E.hq.trim(); aller("boissons-" + d.g); }, avecPlat() { E.plat = E.hq.trim(); E.tourP = 0; E.hq = ""; dessiner(); $("#plat").scrollIntoView({ block: "center" }); },
   voisin(d) {
     const [v, id] = route(), n = +d.v; if (v !== "vin") return; const S = X.suite(id), suivant = S[S.indexOf(id) + n]; if (!suivant) return;
     E.neufs = E.apport = null; E.suppr = E.champ = E.mots = E.note = E.gout = ""; brouillon = null;
@@ -1146,7 +1147,7 @@ document.addEventListener("keydown", e => { const b = e.target.closest?.("g[data
 $("#toast").addEventListener("click", e => { if (!e.target.closest("button")) $("#toast").hidden = true; }); // un toucher l'écarte s'il cache quelque chose
 document.addEventListener("toggle", e => { const g = e.target.dataset?.g; if (g && !E.q && !E.cr.length) E.groupes = e.target.open ? [...new Set([...E.groupes, g])] : E.groupes.filter(x => x !== g); }, true);
 document.addEventListener("submit", e => { e.preventDefault(); const f = e.target; brouillon = null; F[f.dataset.f](f); });
-document.addEventListener("input", e => { const t = e.target; if (t.id === "iq") { E.iq = t.value; $("#ihits").innerHTML = X.invCherche(); } else if (t.id === "sq") { E.sq = t.value; $("#shits").innerHTML = X.serieCherche($("#shits").dataset.s); } else if (t.id === "hq") { E.hq = t.value; $("#hhits").innerHTML = X.chercherVite(); } else if (t.id === "plat") { E.plat = t.value; E.tourP = 0; $("#ouvrir").innerHTML = X.ouvrirQuoi(); } else if (t.id === "bq") { E.bq = t.value; $("#blist").innerHTML = X.rayon($("#blist").dataset.g); } else if (t.id === "q") { E.q = t.value; E.tousPlats = 0; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
+document.addEventListener("input", e => { const t = e.target; if (t.id === "iq") { E.iq = t.value; $("#ihits").innerHTML = X.invCherche(); } else if (t.id === "sq") { E.sq = t.value; $("#shits").innerHTML = X.serieCherche($("#shits").dataset.s); } else if (t.id === "hq") { E.hq = t.value; $("#accorps").innerHTML = X.corps(); } else if (t.id === "plat") { E.plat = t.value; E.tourP = 0; $("#ouvrir").innerHTML = X.ouvrirQuoi(); } else if (t.id === "bq") { E.bq = t.value; $("#blist").innerHTML = X.rayon($("#blist").dataset.g); } else if (t.id === "q") { E.q = t.value; E.tousPlats = 0; X.liste(); } else if (t.id === "cq") { E.oq = t.value; $("#rm").innerHTML = X.piece(); X.trouves(); } else if (t.id === "zm") { E.cadre.z = +t.value; ajuster(); } else if (t.form && t.type !== "file") noter(t.form); });
 // Android peut redessiner l'appli pendant qu'on choisit un fichier : le champ touché n'est alors plus dans la page, et son choix
 // n'arriverait jamais. On écoute donc le champ lui-même. S'il a fallu recharger toute la page, on le dit au retour.
 const suivis = new WeakSet(), choix = v => { try { v ? sessionStorage.setItem("choix", JSON.stringify(v)) : sessionStorage.removeItem("choix"); } catch { } };
