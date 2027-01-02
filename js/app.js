@@ -256,8 +256,8 @@ async function suiteDos() {
   const A = E.ajout; if (!A?.p2 && !A?.p3) return; if (A.attend || A.trouve?.length || A.lit) return dessiner(); A.lit = 1;
   while (A.p2 || A.p3) { const trois = !A.p2, p = A.p2 || A.p3, id = E.ajout === A ? "" : A.id; if (id === undefined) break; A[trois ? "p3" : "p2"] = null; await photoDos(p, id, trois); } A.lit = 0;
 }
-/** Le dos puis la troisième photo d'une bouteille déjà connue. */
-async function lireVues({ p2, p3 }, id) { if (p2) await photoDos(p2, id); if (p3) await photoDos(p3, id, true); }
+/** Le dos puis la troisième photo d'une bouteille déjà connue, sauf si « Ce n'est pas elle » est touché entre les deux. */
+async function lireVues({ p2, p3 }, id) { const vu = E.vu?.id === id ? E.vu : null; if (p2) await photoDos(p2, id); if (p3 && !vu?.non) await photoDos(p3, id, true); }
 /** L'appareil photo est ouvert pour le dos : on ne change pas d'écran sous ses doigts. */
 const viseFini = async A => { while (A.vise && (ouvre || $("#lecteur").open)) await attendre(150); };
 /** Deux ou trois photos choisies ensemble : l'IA dit laquelle est devant. Sans elle, c'est la première sans code-barres, presque toujours imprimé derrière. */
