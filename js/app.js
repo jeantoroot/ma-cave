@@ -28,6 +28,7 @@ import { rassembler } from "./collecte.js";
 import { manque, tri, prouver, poserWeb, pagesBoisson, parleBoisson } from "./brasseur.js";
 import { nettoyer, parleDe } from "./memevin.js";
 import * as resas from "./reservations.js";
+import { essentiels, enClair, cherchable, poserEssentiels } from "./minimum.js";
 import { envies, estEnvie, prixDuFormat, acheter } from "./envies.js";
 import { deduire, socle } from "./appellations.js";
 import { chercherProduit, avecCode, nomProuve, vague } from "./codes.js";
@@ -182,7 +183,7 @@ function montrer(sel, volet) {
 }
 const aller = h => { if (decodeURIComponent(location.hash) === "#" + h) dessiner(); else location.hash = h; };
 function peindre(f) { if (!f.elements.w || !f.elements.o) return; f.querySelectorAll("[data-a=etoile]").forEach(b => (b.classList.toggle("on", +b.dataset.v <= +f.elements.n.value), b.setAttribute("aria-pressed", b.dataset.v === f.elements.n.value))); f.querySelectorAll("[data-a=moment]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements.q?.value)); f.querySelectorAll("[data-a=choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === f.elements[b.dataset.n].value)); }
-const noter = f => { if (!["cle", "google", "relais"].includes(f.dataset.f)) brouillon = { h: route().join(""), f: f.dataset.f, v: Object.fromEntries(new FormData(f)) }; };
+const noter = f => { if (!["cle", "google", "relais", "mini"].includes(f.dataset.f)) brouillon = { h: route().join(""), f: f.dataset.f, v: Object.fromEntries(new FormData(f)) }; };
 let minuteur, defaire = null;
 function dit(m, u) { defaire = u || null; const t = $("#toast"); t.textContent = m; $("#voix").textContent = m; if (u) { const b = document.createElement("button"); b.textContent = "Annuler"; b.dataset.a = "annuler"; t.append(b); } t.hidden = false; clearTimeout(minuteur); minuteur = setTimeout(() => t.hidden = true, u ? 10000 : Math.max(2800, m.length * 65)); }
 
@@ -830,6 +831,26 @@ const date = () => { const d = new Date(); return [d.getFullYear(), String(d.get
 const bouteilles = (w, n) => Array.from({ length: n }, () => ["bts", { id: uid(), w, k: "", s: null }]);
 const ranger = ids => { if (!ids.length) return; E.porte = { b: ids[0], file: ids.slice(1) }; E.ring = ""; E.lum = E.oq = ""; aller("cave"); };
 function ajouter(w, q) { const id = uid(); if (E.ajout) E.ajout.id = id; w = { ...w, tv: w.tv || { d: Date.now(), s: "scan" }, ean: [...new Set([...(w.ean || []), ...(E.ajout?.code || E.code ? [E.ajout?.code || E.code] : [])])] }; E.code = ""; const B = bouteilles(id, q); C.poser([["vins", { ...w, id }], ...B]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); ficheAuto(id); }
+// ---------- Fiche presque vide : ce qui manque d'essentiel est demandé avant de créer
+let demande = null;
+/** lire : la fiche telle qu'elle est maintenant. faire : la suite, avec la fiche complétée. id : fiche déjà dans la cave. */
+function demanderEssentiels(lire, faire, id = "") {
+  const w = lire(), M = essentiels(w); if (!M.length) return faire(w);
+  demande = { lire, faire, pre: id || uid() }; $("#mini").innerHTML = X.mini(w, M, { id, chercher: cherchable(w) && !!cle() && !R.demo && (!w.zb || !!lireRelais(etat.reg.rl?.v)) }); if (!$("#mini").open) $("#mini").showModal();
+}
+$("#mini").addEventListener("close", () => { demande = null; $("#mini").innerHTML = ""; });
+const finirMini = w => { const { faire } = demande; $("#mini").close(); return faire(w); };
+/** Producteur, style ou type trouvés dans une page qui parle bien de cette bouteille, ou dans une autre fiche de la cave. L'année n'est jamais devinée. */
+async function trouverEssentiels(w) {
+  const conf = lireRelais(etat.reg.rl?.v);
+  if (w.zb) {
+    if (!((await verifierScript()) >= 4)) return { m: "Il faut d'abord recoller le nouveau script : Compte, « Recherche en ligne »." };
+    const L = tri(w, await pagesBoisson(conf, w, { jours: 30 })), r = prouver(w, L, await releverBoisson(w, L, cle())); return { vn: r.vg.nom, zt: r.zb.t, de: r.de.vn || r.de.t };
+  }
+  const e = enrichir(w); if (e.vg?.nom) return { vn: e.vg.nom, m: "D'après tes autres fiches." };
+  if (!conf) { const n = (await estimer(e, cle())).fiche.vg.nom; return { vn: n, m: n && "D'après l'IA, sans page consultée." }; }
+  const L = await rassembler(conf, e, await verifierScript()), r = L.some(p => parleDe(e, p)) ? await synthese(e, L, cle()) : null; return { vn: r?.vu.vn, de: r?.fk };
+}
 /** Range la bouteille en main, puis passe à la suivante. */
 function poserIci(k) {
   const p = E.porte, z = C.casier(k.split(":")[0]); C.poser([["bts", { ...etat.bts[p.b], k }]]);
@@ -1147,6 +1168,19 @@ const A = {
       if (navigator.share) { await navigator.share(o); dit("Message envoyé."); } else { await navigator.clipboard.writeText(texte); dit("Message copié."); }
     } catch (e) { dit(e.name === "AbortError" ? "Envoi annulé." : "Le partage n'a pas marché. Réessaie."); }
   },
+  completerMini(d) { const avant = C.vin(d.id); if (!avant) return; demanderEssentiels(() => C.vin(d.id), n => { const w = C.vin(d.id), u = C.poser([["vins", w.zb ? n : autreMillesime(w, n)]]); anChange(w); dessiner(); dit("Fiche complétée.", u); }, d.id); },
+  quandMeme() { const w = demande?.lire(); if (w) finirMini(poserEssentiels(w, Object.fromEntries(new FormData($("#mini form"))))); },
+  fermerMini() { $("#mini").close(); },
+  async chercherMini(d, b) {
+    const q = demande, f = $("#mini form"), dire1 = (t, p, fin = "") => { const e = $("#mdit"); e.textContent = t; if (p?.u) { const a = document.createElement("a"); Object.assign(a, { href: p.u, target: "_blank", rel: "noopener noreferrer", textContent: p.t || "cette page" }); e.append(" D'après ", a, "."); } e.append(fin); };
+    if (!q) return; if (!navigator.onLine) return dire1("Pas de réseau. Tu peux créer la fiche quand même : la recherche se fera plus tard.");
+    const w = { ...neuf(), h: [], ean: [], ...poserEssentiels(q.lire(), Object.fromEntries(new FormData(f))), id: q.pre }; if (w.zb) w.tk ||= {}; else w.tk = { app: "", cep: "", deg: "", srv: "", car: "", ...w.tk }; w.vg = { nom: "", ...w.vg };
+    b.disabled = true; dire1("Je cherche…"); let r, x; try { r = await trouverEssentiels(w); } catch (e) { x = e; console.warn("essentiel", e?.message); }
+    if (demande !== q) return; b.disabled = false; if (x) return dire1(x.message === "relais" ? PANNES[x.relais] || PANNES.panne : dire(x));
+    const K = ["vn", "zt"].filter(k => r[k] && f.elements[k] && !f.elements[k].value.trim()); for (const k of K) f.elements[k].value = r[k];
+    const reste = f.elements.y && !f.elements.y.value && !f.elements.tz.checked ? " L'année, elle, se lit sur la bouteille." : "";
+    dire1((K.length ? `Trouvé, à vérifier. ${r.m || ""}` : r.m && !r.vn ? r.m : "Rien de sûr trouvé. Regarde l'étiquette."), K.length ? r.de : null, reste); if (K.length) b.hidden = true;
+  },
   chercherBoisson(d) { chercherBoisson(d.id); },
   async chercher(d) {
     if (E.cherche) return; E.cherche = d.id; E.apport = null; dessiner(); let r, x; const a = C.vin(d.id);
@@ -1177,15 +1211,27 @@ const F = {
   scanAn(f) { const t = f.elements.y.value.trim(), y = +t || 0; if (t && !(y >= 1800 && y <= new Date().getFullYear())) { f.elements.y.value = ""; f.elements.y.placeholder = "Ex. 2018"; return; } document.activeElement?.blur?.(); return scanFaire(() => scanAnnee(y)); },
   async serieNouveau(f) {
     const d = Object.fromEntries(new FormData(f)), x = E.serie.L.find(x => x.id === f.dataset.id), n = d.n.trim(), y = nombre(d.y); if (!x || x.e !== "doute" || !n) return; if (d.y.trim() && !(y >= 1850 && y <= new Date().getFullYear())) return dit("Ce millésime n'est pas une année possible.");
-    await serieSansLecture(x); const r = await serie.lireCle("r" + x.id), l = r?.l || {}, id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...neuf(), ...(l.n ? { r: l.r, cl: l.cl, tk: l.tk, vg: l.vg, acc: l.acc } : {}), ...(d.g ? { zb: l.zb?.g === d.g ? l.zb : { g: d.g, t: devine(d.g, n), cs: 1 } } : {}), n, y, c: d.c, ean: x.c, id }], ...B]);
-    x.nv = B.map(b => b[1].id); await serieEst(x, id); await serieSuite(); ficheAuto(id); dit(`${n} : ajouté à ta cave, à ranger.`);
+    const l = (await serie.lireCle("r" + x.id))?.l || {}, fiche = { ...neuf(), ...(l.n ? { r: l.r, cl: l.cl, tk: l.tk, vg: l.vg, acc: l.acc } : {}), ...(d.g ? { zb: l.zb?.g === d.g ? l.zb : { g: d.g, t: devine(d.g, n), cs: 1 } } : {}), n, y, c: d.c, ean: x.c };
+    demanderEssentiels(() => fiche, async w => {
+      if (x.e !== "doute") return; await serieSansLecture(x); const id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...w, id }], ...B]);
+      x.nv = B.map(b => b[1].id); await serieEst(x, id); await serieSuite(); ficheAuto(id); dit(`${w.n} : ajouté à ta cave, à ranger.`);
+    });
   },
   prix(f) { const d = Object.fromEntries(new FormData(f)), v = nombre(d.v), w = C.vin(f.dataset.id); if (!v) return dit("Indique un prix."); const u = C.poser([["vins", { ...w, h: [...w.h, { d: Date.now(), v, s: d.s.trim() || "Prix vu" }] }]]); document.activeElement?.blur(); dessiner(); dit("Prix noté.", u); },
   casier(f) { C.poser([["cas", nomCasier(C.casier(f.dataset.id))]]); aller("casier-" + f.dataset.id); },
   modifier(f) { const w = C.vin(f.dataset.id); C.poser([["vins", { ...autreMillesime(w, autreCouleur(w, lireForm(f, E.gf?.id === w.id ? E.gf.w : w))), ph: w.ph, pf: w.pf, pw: w.pw, to: w.to, tp: w.tp, tr: w.tr, tq: w.tq, mq: w.mq, ean: w.ean, qr: w.qr, todo: 0 }]]); E.gf = null; anChange(w); history.back(); },
   sortie(f) { sortir(f.dataset.id, Object.fromEntries(new FormData(f))); },
   note(f) { const b = etat.bts[f.dataset.id], d = Object.fromEntries(new FormData(f)); C.poser([["bts", { ...b, s: { ...b.s, ...d } }], ...reprend(b.w, d)]); ajusterReste(b, d.q); aller(f.dataset.ici ? "accueil" : "journal"); if (f.dataset.ici) dit("C'est noté."); },
-  ajout(f) { const p = E.ajout; ajouter({ ...lireForm(f, p.w), ph: p.ph || "", pf: p.pf }, p.q || 1); },
+  ajout(f) {
+    const p = E.ajout; p.w = lireForm(f, p.w); // le dos peut encore arriver pendant la question : la fiche est relue à la fin
+    demanderEssentiels(() => p.w, w => { if (E.ajout === p) ajouter({ ...w, ph: p.ph || "", pf: p.pf }, p.q || 1); });
+  },
+  /** Tout est rempli : on continue. Sinon on dit ce qui manque encore, sans fermer. */
+  mini(f) {
+    const q = demande; if (!q) return; const d = Object.fromEntries(new FormData(f)), y = nombre(d.y); if (y && !(y >= 1800 && y <= new Date().getFullYear())) { $("#mdit").textContent = "Ce millésime n'est pas une année possible."; return f.elements.y.focus(); }
+    const w = poserEssentiels(q.lire(), d), M = essentiels(w), change = M.length < essentiels(q.lire()).length;
+    if (M.length && !(q.pre && C.vin(q.pre) && change)) { $("#mdit").textContent = `Il manque encore : ${enClair(M)}.`; return f.elements[M[0][0]]?.focus(); } finirMini(w);
+  },
   vuPrix(f) {
     const w = C.vin(f.dataset.id), d = Object.fromEntries(new FormData(f)), v = nombre(d.v), m = d.m.trim(); if (!w) return; if (!v && !m) return dit("Indique un prix ou un magasin.");
     const u = C.poser([["vins", { ...w, sh: { d: estEnvie(C, w) && w.sh?.d || Date.now(), v, m } }]]); if (m) garderReglages({ magasin: { m, t: Date.now() } }); document.activeElement?.blur(); dessiner(); montrer("#verdict"); dit("Prix du magasin noté.", u);
