@@ -1,6 +1,6 @@
 import { test } from "node:test"; import assert from "node:assert/strict";
 import { creerCave, lire } from "../js/donnees.js";
-import { etaler, avis, enStock } from "../js/stats.js";
+import { etaler, avis, enStock, composer, resume } from "../js/stats.js";
 const AN = 2030, v = (f, t, x = {}) => ({ f, t, fe: "est", c: "R", ...x }), n = (S, k) => S.tranches.find(t => t.k === k).L.length, fois = (k, w) => Array(k).fill(w);
 test("chaque bouteille est dans une seule tranche, bornes comprises", () => {
   const S = etaler([v(2020, 2029), v(2020, 2030), v(2020, 2031), v(2020, 2032), v(2020, 2034), v(2020, 2035), v(2020, 2039), v(2020, 2040), v(0, 0)], AN);
@@ -20,4 +20,17 @@ test("l'avis suit la cave, et se tait quand on en sait trop peu", () => {
 test("les sorties et les autres boissons ne comptent pas, deux bouteilles du même vin comptent pour deux", () => {
   const C = creerCave(lire({ app: "ma-cave", v: 1, vins: { a: { id: "a", u: 1, n: "Clos du Test", c: "R" }, b: { id: "b", u: 1, n: "Essai", c: "B" } }, bts: { 1: { id: "1", u: 1, w: "a" }, 2: { id: "2", u: 1, w: "a" }, 3: { id: "3", u: 1, w: "b" }, 4: { id: "4", u: 1, w: "b", s: { d: 5, w: "Bue" } } } }));
   assert.equal(enStock(C).length, 3); assert.equal(enStock(C, "B").length, 1); C.etat.vins.b.zb = { g: "b" }; assert.equal(enStock(C).length, 2);
+});
+const C1 = (cep, x = {}) => ({ n: "Vin", c: "R", r: "Loire", y: 2020, h: [], tk: { cep, app: x.app }, vg: {}, ...x }), vu = G => G.R.map(g => [g.l, g.L.length]);
+test("un assemblage compte une fois par cépage, les écritures d'un même cépage se réunissent", () => {
+  const a = C1("Merlot 85 %, Cabernet franc 15 %"), G = composer([a, a, C1("Grenache noir"), C1("GRENACHE, merlot"), C1("100% SAUVIGNON WHITE"), C1("Sauvignon blanc"), C1("")], "cep");
+  assert.deepEqual(vu(G), [["Merlot", 3], ["Cabernet franc", 2], ["Grenache", 2], ["Sauvignon blanc", 2]]); assert.equal(G.vides.length, 1);
+});
+test("tris, appellations réunies, prix et millésimes dans l'ordre", () => {
+  const A = ["Côtes de Gascogne", "IGP Côtes de Gascogne", "Chinon"].map(app => C1("", { app })); assert.deepEqual(vu(composer(A, "app", "moins")), [["Chinon", 1], ["Côtes de Gascogne", 2]]);
+  const Y = [C1("", { y: 2018 }), C1("", { y: 2024 }), C1("", { y: 0, tz: 1 }), C1("", { y: 0 })], G = composer(Y, "y", "ordre"); assert.deepEqual(G.R.map(g => g.l), ["2024", "2018", "Sans millésime"]); assert.equal(G.vides.length, 1);
+  assert.deepEqual(vu(composer([C1("", { b: 25 }), C1("", { b: 9 }), C1("", { b: 10 }), C1("")], "prix", "ordre")), [["Moins de 10 €", 1], ["10 à 15 €", 1], ["25 € et plus", 1]]);
+});
+test("la phrase de résumé dit qui est en tête, et se tait sur une toute petite cave", () => {
+  const L = fois(6, C1("Gamay")).concat(C1("Merlot"), C1("Syrah")), G = composer(L, "cep"); assert.equal(resume(G, "cep", 8), "En tête : Gamay, avec 6 bouteilles, soit 75\u00a0%. 2 cépages n'apparaissent qu'une fois."); assert.equal(resume(composer(L.slice(5), "cep"), "cep", 3), "");
 });
