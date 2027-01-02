@@ -15,3 +15,10 @@ test("seulement ce qui est écrit, le brasseur d'abord", () => {
 });
 test("rien trouvé : la date reste, et une adresse douteuse est refusée", () => { const n = poserWeb(w, prouver(w, [], []), 9); assert.equal(n.zb.wb.d, 9); assert.deepEqual(n.zb.wb.s, []); assert.deepEqual(boissonSure({ ...w.zb, wb: { d: 1, s: [{ u: "javascript:1" }] } }).wb.s, []); });
 test("une seule recherche, puis les pages gardées", async () => { let v, n = 0; const o = { mem: { lire: async () => v, ecrire: async x => { v = x; } }, demander: async (c, x) => (n++, assert.match(x.q, /^La Gorille Blonde Brasserie Zéphyr bière brasserie/), [site]) }, b = { ...w, vg: { nom: "Brasserie Zéphyr" } }; await pagesBoisson({}, b, o); await pagesBoisson({}, b, o); assert.equal(n, 1); });
+test("un spiritueux : le même âge, et jusqu'à 90 % vol", () => {
+  const s = { id: "s", n: "Glen Exemple", r: "", tk: {}, vg: {}, zb: { g: "s", t: "whisky", a: 12 } }, T = (t, c = "") => P(t, "https://x.fr/p", c);
+  assert.ok(parleBoisson(s, T("Glen Exemple 12 ans"))); assert.ok(!parleBoisson(s, T("Glen Exemple 18 ans"))); assert.ok(!parleBoisson(s, T("Glen Exemple"))); assert.ok(parleBoisson(s, T("Glen Exemple", "Ce whisky de 12 ans titre 43 %")));
+  const n = { ...s, zb: { g: "s", t: "whisky" } }; assert.ok(parleBoisson(n, T("Glen Exemple"))); assert.ok(!parleBoisson(n, T("Glen Exemple 12 years old"))); assert.ok(parleBoisson({ ...n, n: "Glen Exemple 16" }, T("Glen Exemple 16 ans"))); assert.ok(parleBoisson({ ...n, n: "Gin Exemple 47", zb: { g: "s", t: "gin" } }, T("Gin Exemple 47")));
+  assert.equal(prouver(s, [T("Glen Exemple 12 ans", "Alcool 80 % vol")], [{ page: 1, degre: "80" }]).tk.deg, "80");
+  const q = poserWeb(s, prouver(s, [T("Glen Exemple 12 ans", "43 % vol")], [{ page: 1, degre: "43" }]), 5); assert.equal(q.zb.a, 12); assert.equal(q.tk.deg, "43"); assert.ok(q.zb.wb);
+});
