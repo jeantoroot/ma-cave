@@ -279,7 +279,7 @@ async function photographier(p, p2, p3) {
     if (!l.n && R.codes?.[E.code]?.e === "trouve") Object.assign(l, { n: R.codes[E.code].n, c: l.c || R.codes[E.code].c }); if (!l.n) throw new Error("ia");
     const secs = Math.max(1, Math.round((Date.now() - debut) / 1000)), brut = await carre(p, l.contour), { net } = await etiquetteNette(p, l.contour);
     await viseFini(A); if (E.ajout !== A) return; const { contour, ...w } = l; Object.assign(A, { attend: 0, lu: 1, secs, brut, net, ph: net || brut, pf: !!net, code: E.code, trouve: ressemblances(l, [...connus(), ...envies(C)]).map(w => w.id), w: { ...A.w, ...w } }); dernier = "";
-    const sur = serie.decider(l, [], connus(), () => 1).w || serie.decider(l, [], envies(C), () => 1).w; if (sur && (l.y || A.trouve.length < 2)) { reconnue(sur); lireVues(A, sur); return; } dessiner(); suiteDos();
+    const sur = serie.decider(l, [], [...connus(), ...envies(C)], () => 1).w; if (sur && (l.y || A.trouve.length < 2)) { reconnue(sur); lireVues(A, sur); return; } dessiner(); suiteDos();
   } catch (e) { await viseFini(A); if (E.ajout !== A) return; E.ajout = null; cadrer(p, "", A.p2, A.p3); expliquer(e, () => { E.cadre = null; aller("ajout"); photographier(p, A.p2, A.p3); }); }
 }
 /** Étiquette arrière en petit : elle sert de souvenir, son texte est déjà lu sur la grande photo. Environ 20 Ko, car tout le fichier part à chaque synchronisation. */
@@ -433,9 +433,9 @@ async function completer(id, vues, auto) {
   const conf = vues || auto === 2 ? null : lireRelais(etat.reg.rl?.v); let r, panne = "", code = "", primes = null;
   // Relais d'abord. Sinon, recherche de Google si la clé y a droit (refus retenu un mois). Sinon, avis de l'IA.
   if (vues) { r = await synthese(w, vues, cle()); if (!r.web) Object.assign(r, { f: 0, t: 0, tw: null }); if (r.te) r.fiche.tk.cep = ""; if (!r.fk) Object.assign(r, { si: null, r: "", fiche: { tk: { app: "", cep: "", deg: "", srv: "", car: "" }, vg: { nom: "", com: "", txt: "", url: "" }, sav: [] } }); r.lus = []; }
-  else if (conf) { let L; try { L = await rassembler(conf, w, await verifierScript(), { jours: auto ? 30 : 1 }); } catch (e) { if (e.message !== "relais") throw e; e.dite = PANNES[e.relais] || PANNES.panne; if (auto && (w.t || w.tw)) throw e; panne = PANNES[e.relais] || PANNES.panne; code = e.relais === "jour" ? "jourRelais" : e.relais || "panne"; } if (L?.v) primes = primesDans(w, L); if (L?.length) try { r = await synthese(w, L, cle()); } catch (e) { const a = C.vin(id); /* déjà prouvées sans l'IA : elles restent */ if (a && primes) C.poser([["vins", { ...a, or: joindre(a.or, primes), od: Date.now() }]]); throw e; } }
+  else if (conf) { let L; try { L = await rassembler(conf, w, await verifierScript(), { jours: auto ? 30 : 1 }); } catch (e) { if (e.message !== "relais") throw e; e.dite = PANNES[e.relais] || PANNES.panne; if (auto && (w.t || w.tw)) throw e; panne = PANNES[e.relais] || PANNES.panne; code = e.relais === "jour" ? "jourRelais" : e.relais || "panne"; } if (L?.v) primes = primesDans(w, L); if (L?.length) try { r = await synthese(w, L, cle()); } catch (e) { const a = C.vin(id); /* déjà prouvées sans l'IA : elles restent */ if (a && primes && a.y === w.y) C.poser([["vins", { ...a, or: joindre(a.or, primes), od: Date.now() }]]); throw e; } }
   else if (auto !== 2 && !(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
-  r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
+  r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; if ((a.y || 0) !== (w.y || 0)) return completer(id, vues, auto); /* année changée pendant la recherche : ce résultat ne vaut plus */ const n = { ...a };
   if (r.si) n.si = fondre(a.si, r.si, n.c || a.c); if (primes) Object.assign(n, { or: joindre(a.or, primes), od: Date.now() });
   if (r.avis) n.oa = r.avis;
   if (r.vu && r.fk) n.qs = questions(a, r.vu, r.fk); // une contradiction devient une question, jamais un remplacement
@@ -506,7 +506,7 @@ async function chercherBoisson(id, seul) {
 /** Cette fiche est à l'écran, en entier ou dans la liste à acheter. */
 const surFiche = id => ["vin-" + id, "envie-" + id].includes(route().join("-"));
 function ficheAuto(id, refaire = 0) {
-  const aFaire = b => !!b?.zb && !b.todo && (!b.zb.wb && manque(b) || !!b.sh && !b.pd), w = C.vin(id); if (aFaire(w)) { const tour = n => setTimeout(() => { const b = C.vin(id); if (!aFaire(b)) return; if (E.cherche || saisie()) { if (n) tour(n - 1); } else chercherBoisson(id, 1); }, w.sh ? 600 : 8000); tour(20); } /* le temps de lire le dos, et une à la fois */
+  const aFaire = b => !!b?.zb && !b.todo && (!b.zb.wb && manque(b) || !!b.sh && !b.pd), w = C.vin(id); if (aFaire(w)) { const tour = (n, ms = w.sh ? 2000 : 8000) => setTimeout(() => { const b = C.vin(id); if (!aFaire(b)) return; if (saisie()) tour(n); else if (E.cherche) { if (n) tour(n - 1); } else chercherBoisson(id, 1); }, ms); tour(w.sh ? 60 : 20, w.sh ? 600 : 8000); } /* le temps de lire le dos, et une à la fois */
   if (!w || w.todo || w.zb) return; /* la suite est faite pour le vin */ const h = enrichir(w); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
   if (R.demo) return; garderReglages({ suite: [...(R.suite || []).filter(x => x.id !== id), { id, n: 0, ...(refaire ? { r: refaire } : {}) }].slice(-200) }); if (R.suiteApres > Date.now() + 2 * 6e4) return; garderReglages({ suiteApres: 0 }); viderSuite();
 }
@@ -1234,7 +1234,7 @@ function sortir(id, d) {
 /** Une bouteille de la liste entre en cave, avec sa photo, ses infos et le prix du magasin. */
 function acheterCa(w, { y, q = 1, b = 0 }) {
   const vu = E.vu?.id === w.id ? E.vu : null, photo = vu?.autre && vu.a.ph ? { ph: vu.a.ph, pf: vu.a.pf, pw: null } : null; y ??= vu?.autre ? vu.a.w.y : w.y || 0;
-  const lots = vu ? [...new Set([...(vu.a.w.nl || []), ...(w.nl || []).filter(x => !(vu.avant.nl || []).includes(x))])] : null, r = acheter(C, w, { y, b, photo, nl: lots, id: uid(), autreMillesime }), B = bouteilles(r.id, q), u = C.poser([...r.L, ...B]); brouillon = null; document.activeElement?.blur?.(); if (r.autre) ficheAuto(r.id, 1);
+  const lots = vu ? [...new Set([...(vu.a.w.nl || []), ...(w.nl || []).filter(x => !(vu.avant.nl || []).includes(x))])] : null, r = acheter(C, w, { y, b, photo, nl: lots, id: uid(), autreMillesime }), B = bouteilles(r.id, q), defaire = C.poser([...r.L, ...B]), u = () => { if (E.porte && B.some(x => x[1].id === E.porte.b)) E.porte = null; return defaire(); }; brouillon = null; document.activeElement?.blur?.(); if (r.autre) ficheAuto(r.id, 1);
   if (vu) { E.vu = null; ranger(B.map(x => x[1].id)); dit("Dans ta cave. Touche l'endroit où tu la ranges.", u); return; }
   if (route()[0] === "envie") aller("achats"); else dessiner(); dit(`${q > 1 ? pl(q, "bouteille") + " dans ta cave, à ranger" : "Dans ta cave, à ranger"}. Scanne-la chez toi, je te proposerai une place.`, u);
 }

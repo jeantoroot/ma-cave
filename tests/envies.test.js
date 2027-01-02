@@ -43,5 +43,5 @@ test("le prix du magasin face au prix en ligne", () => {
 test("bière et spiritueux : une seule bouteille, de la bonne contenance", () => {
   const b = { cl: 33 }, ok = (c, t = "", w = b) => prixDuFormat(w, c, { t, c });
   assert.ok(ok("2,95 € la bouteille")); assert.ok(ok("Bouteille 33cl 2,95 €")); assert.ok(!ok("Bouteille 75 cl 6,90 €")); assert.ok(!ok("2,95 €", "Bière Essai 75cl")); assert.ok(!ok("Pack de 6 : 14 €")); assert.ok(!ok("14,50 €", "Essai 6 x 33 cl")); assert.ok(!ok("8,94 € / litre")); assert.ok(!ok("$3.50"));
-  assert.ok(ok("Whisky 0,7 L à 42 €", "", { cl: 70 })); assert.ok(ok("70 cl, 40 % vol. 42 €", "", { cl: 70 })); assert.ok(!ok("Coffret 42 €", "", { cl: 70 }));
+  assert.ok(ok("Whisky 0,7 L à 42 €", "", { cl: 70 })); assert.ok(ok("70 cl, 40 % vol. 42 €", "", { cl: 70 })); assert.ok(!ok("Miniature 5 cl : 6 €", "", { cl: 70 })); assert.ok(!ok("Coffret 42 €", "", { cl: 70 }));
 });

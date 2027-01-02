@@ -22,7 +22,7 @@ export function comparer(w) {
 const plat = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/,/g, ".");
 /** Bière, spiritueux ou autre boisson : le prix d'une seule bouteille, et de cette contenance si la page en donne une. */
 export function prixDuFormat(w, citation, page) {
-  const t = plat(citation), titre = plat(page?.t), cl = s => [...s.matchAll(/(\d+(?:\.\d+)?)\s*(cl|ml|l|litres?)(?![a-z])/g)].map(m => Number(m[1]) * ({ cl: 1, ml: .1 }[m[2]] || 100)).filter(v => v >= 10 && v <= 500);
+  const t = plat(citation), titre = plat(page?.t), cl = s => [...s.matchAll(/(\d+(?:\.\d+)?)\s*(cl|ml|l|litres?)(?![a-z])/g)].map(m => Number(m[1]) * ({ cl: 1, ml: .1 }[m[2]] || 100)).filter(v => v >= 1 && v <= 500);
   if (!/€|\beuros?\b|\beur\b/.test(t + " " + plat(page?.c)) || /[$£]|\b(usd|gbp|chf)\b/.test(t)) return false;
   if (/\b(pack|lot|carton|caisse|coffret|fut|visite|verre|degustation)s?\b|\b\d+\s*(bouteilles|canettes|x)\b|\bx\s?\d+\b|\/\s*(l|litre|kg)\b|\b(le|au|par) litre\b/.test(t) || /\b(pack|lot|carton|caisse|coffret|fut)s?\b|\b\d+\s*x\s*\d+|\bx\s?\d+\b/.test(titre)) return false;
   const V = cl(t).length ? cl(t) : cl(titre); return !V.length || V.some(v => Math.abs(v - (w.cl || 75)) < 1);
