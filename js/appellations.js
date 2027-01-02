@@ -41,6 +41,13 @@ export function deduire(w) {
   if (!n.tk.cep && !w.dos?.cep) { const c = cepagesDuNom(w.n), t = plat(w.n), h = a?.app === "Champagne" && t.includes(" blanc de blancs ") ? CH : a?.app === "Champagne" && t.includes(" blanc de noirs ") ? l(PN, "Meunier") : a?.cep[w.c]; if (c) n.tk.cep = c; else if (h) Object.assign(n, { te: 1 }).tk.cep = h; }
   return n;
 }
+/** Appellations où le cépage est imposé, ou presque (85 % au moins) : le connaître par l'appellation suffit. */
+const IMPOSE = new Set(["Chablis", "Petit Chablis", "Meursault", "Puligny-Montrachet", "Bourgogne aligoté", "Pommard", "Volnay", "Cornas", "Condrieu", "Château-Chalon", "Picpoul de Pinet", "Savennières", "Vouvray", "Beaujolais nouveau", "Morgon", "Fleurie", "Brouilly", "Côte de Brouilly", "Moulin-à-Vent", "Chénas", "Chiroubles", "Juliénas", "Régnié", "Saint-Amour"]);
+/** Dans l'ordre : le vin, son année, sa composition. Une étape incertaine ne sert pas de base à la suivante, donc pas d'estimation. */
+export function socle(w) {
+  const a = appellation(w.tk?.app || ""), impose = !!a && IMPOSE.has(a.app) && !!a.cep[w.c] && !a.cep[w.c].includes(",");
+  const k = !w.n || !w.c ? "c" : !w.y && !w.tz ? "y" : !w.dos?.cep && !impose && (!w.tk?.cep || w.te) ? "cep" : ""; return { ok: !k, k, m: { c: "couleur inconnue", y: "millésime inconnu", cep: "cépages non confirmés" }[k] || "" };
+}
 /** Infos de base encore absentes d'une fiche. */
 /** Un vin sans millésime n'a rien à compléter de ce côté, une fois que c'est dit. */
 export const manquantes = w => w.todo ? [] : [["y", "millésime", w.y || w.tz], ["app", "appellation", w.tk?.app], ["cep", "cépages", w.tk?.cep || w.dos?.cep], ["r", "région", w.r], ["vn", "vigneron", w.vg?.nom]].filter(x => !x[2]).map(x => x[1]);

@@ -108,7 +108,7 @@ export function periodeProuvee(d, L, y) {
 }
 export const prixProuve = (d, L) => d.prix > 0 && d.prix < 1e5 && citee(d.prix_citation, L[d.prix_source - 1]) && nombres(d.prix_citation).includes(d.prix);
 
-const PAS_VIGNERON = /(^|\.)(vivino|wine-searcher|vinatis|idealwine|nicolas|amazon|ebay|facebook|instagram|linkedin|x|youtube|tripadvisor|pagesjaunes|wikipedia|hachette-vins|larvf|viniou|oeni|cdiscount|carrefour|auchan|leclerc|intermarche|lidl|google|vin-vigne|vins|wineandco|millesima|lavinia|twil|petitballon|cavissima|societe|pappers|leboncoin)\.[a-z.]{2,6}$/;
+export const PAS_VIGNERON = /(^|\.)(vivino|wine-searcher|vinatis|idealwine|nicolas|amazon|ebay|facebook|instagram|linkedin|x|youtube|tripadvisor|pagesjaunes|wikipedia|hachette-vins|larvf|viniou|oeni|cdiscount|carrefour|auchan|leclerc|intermarche|lidl|google|vin-vigne|vins|wineandco|millesima|lavinia|twil|petitballon|cavissima|societe|pappers|leboncoin)\.[a-z.]{2,6}$/;
 /** Adresse du site du vigneron, prise dans une page réellement trouvée. Jamais un marchand, un guide ou un réseau social. */
 export function siteVigneron(i, L) { try { const u = new URL(L[i - 1].u); return u.protocol === "https:" && !PAS_VIGNERON.test(u.hostname) && !/cave|shop|boutique|marchand|achat|vente|promo/.test(u.hostname) ? u.origin + "/" : ""; } catch { return ""; } }
 

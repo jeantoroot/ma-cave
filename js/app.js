@@ -1,3 +1,4 @@
+import { due, avance, reprise, report } from "./recherche.js";
 import { entree, memeEntree, quandEntree } from "./annees.js";
 import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches, ajouts, corrections } from "./donnees.js";
 import { FAMILLES } from "./accords.js";
@@ -24,7 +25,7 @@ import { repartir, toutPlacer } from "./rangement.js";
 import { lireRelais, nouveauJeton, script, appeler, pages, pageQr, versionScript, VERSION_SCRIPT, PANNES } from "./relais.js";
 import { nettoyer, parleDe } from "./memevin.js";
 import * as resas from "./reservations.js";
-import { deduire } from "./appellations.js";
+import { deduire, socle } from "./appellations.js";
 import { chercherProduit, avecCode, nomProuve, vague } from "./codes.js";
 import { depuis, coder, dessinerCarte } from "./carte.js";
 import { exemple } from "./exemple.js";
@@ -358,31 +359,34 @@ async function lireEnAttente() {
 /** Ce que l'appli sait déjà sans rien demander : les autres fiches de la cave, puis le nom du vin et son appellation. */
 const enrichir = w => deduire(heriter(w, connus()));
 /** vues : pages déjà connues, comme celle d'un QR code. Elles ne servent qu'à prouver, jamais à estimer. */
-async function completer(id, vues) {
+async function completer(id, vues, auto) {
   // D'abord ce que la cave sait déjà, sans rien demander à personne.
   const u = C.vin(id), w = enrichir(u); if (JSON.stringify(w) !== JSON.stringify(u)) C.poser([["vins", w]]);
-  const conf = vues ? null : lireRelais(etat.reg.rl?.v); let r, panne = "", primes = null;
+  const conf = vues || auto === 2 ? null : lireRelais(etat.reg.rl?.v); let r, panne = "", code = "", primes = null;
   // Relais d'abord. Sinon, recherche de Google si la clé y a droit (refus retenu un mois). Sinon, avis de l'IA.
   if (vues) { r = await synthese(w, vues, cle()); if (!r.web) Object.assign(r, { f: 0, t: 0, tw: null }); if (r.te) r.fiche.tk.cep = ""; if (!r.fk) Object.assign(r, { si: null, r: "", fiche: { tk: { app: "", cep: "", deg: "", srv: "", car: "" }, vg: { nom: "", com: "", txt: "", url: "" }, sav: [] } }); r.lus = []; }
-  else if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; panne = PANNES[e.relais] || PANNES.panne; } if (L?.v) primes = primesDans(w, L); if (L?.length) r = await synthese(w, L, cle()); }
-  else if (!(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
+  else if (conf) { let L; try { L = await pages(conf, w, w.vg.url ? "vin" : "fiche"); } catch (e) { if (e.message !== "relais") throw e; if (auto && (w.t || w.tw)) throw e; panne = PANNES[e.relais] || PANNES.panne; code = e.relais === "jour" ? "jourRelais" : e.relais || "panne"; } if (L?.v) primes = primesDans(w, L); if (L?.length) r = await synthese(w, L, cle()); }
+  else if (auto !== 2 && !(R.sansWeb > Date.now())) try { r = await chercher(w, cle()); } catch (e) { if (e.message !== "indispo") throw e; garderReglages({ sansWeb: Date.now() + 30 * 864e5 }); }
   r ||= await estimer(w, cle()); const a = C.vin(id); if (!a) return null; const n = { ...a };
   if (r.si) n.si = fondre(a.si, r.si, n.c || a.c); if (primes) Object.assign(n, { or: joindre(a.or, primes), od: Date.now() });
   if (r.vu && r.fk) n.qs = questions(a, r.vu, r.fk); // une contradiction devient une question, jamais un remplacement
   const garde = (a = {}, b) => Object.fromEntries(Object.keys(b).map(k => [k, a[k] || b[k]])), plein = o => Object.values(o).some(Boolean);
   if (!n.r && r.r) n.r = r.r;
-  if ((r.t || r.tw) && !["moi", "dos"].includes(a.fe) && (r.web || a.fe !== "web")) Object.assign(n, { f: r.f, t: r.t, tw: r.tw || null, fe: r.web ? "web" : "est", fx: r.x });
-  else if (r.t && r.web && a.fe === "moi" && (r.f !== a.f || r.t !== a.t)) n.po = { f: r.f, t: r.t, e: "web" }; // la sienne reste, la publiée s'affiche à côté
+  if (r.t && r.web && a.fe === "moi" && (r.f !== a.f || r.t !== a.t)) n.po = { f: r.f, t: r.t, e: "web" }; // la sienne reste, la publiée s'affiche à côté
   // Ce qui a été saisi à la main n'est jamais remplacé.
   if (r.fk && plein(r.fiche.tk)) n.fk = r.fk;
   if (plein(r.fiche.tk) || plein(r.fiche.vg) || r.fiche.sav.length) Object.assign(n, { tk: garde(a.tk, r.fiche.tk), vg: garde(a.vg, r.fiche.vg), sav: a.sav?.length ? a.sav : r.fiche.sav, fo: r.src.length ? "web" : "est" });
   // De vrais cépages remplacent ceux qui étaient seulement habituels pour l'appellation.
   const cep = r.fiche.tk.cep; if (cep && !r.te && a.te) { n.tk = { ...n.tk, cep }; n.te = 0; } else if (cep && !a.tk.cep) n.te = r.te ? 1 : 0;
-  n.fs = r.src.length && (r.web || !conf) ? r.src : r.lus?.length && n.fe === "est" ? r.lus : a.fs; if (conf) { n.fo = a.fo === "web" ? "web" : "est"; if (!panne) n.fw = Date.now(); } if (vues) { if (!r.fk) n.fo = a.fo; n.qr = { u: a.qr?.u || vues[0].u, l: Date.now() }; } else n.fo ||= "est";
+  // La période en dernier : publiée, ou estimée sur une base sûre (le vin, son année, ses cépages). Sinon, rien.
+  const libre = !["moi", "dos"].includes(a.fe), sur = socle(n);
+  if ((r.t || r.tw) && libre && (r.web || a.fe !== "web" && sur.ok)) Object.assign(n, { f: r.f, t: r.t, tw: r.tw || null, fe: r.web ? "web" : "est", fx: r.x });
+  else if (libre && a.fe !== "web" && !sur.ok && !vues && !panne) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [] });
+  n.fs = r.src.length && (r.web || !conf) ? r.src : r.lus?.length && ["est", ""].includes(n.fe || "") ? r.lus : a.fs; if (conf) { n.fo = a.fo === "web" ? "web" : "est"; if (!panne) n.fw = Date.now(); } if (vues) { if (!r.fk) n.fo = a.fo; n.qr = { u: a.qr?.u || vues[0].u, l: Date.now() }; } else n.fo ||= "est";
   // Affiché à part, avec sa page. Les prix notés par l'utilisateur ne bougent pas.
   if (r.prix && (r.prixSrc || r.src[0])) { const p = r.prixSrc || r.src[0]; if (parleDe(a, p)) n.px = nouveauPrix(a, { v: r.prix, d: Date.now(), s: p.t, u: p.u, y: r.prixAn || 0 }); }
   if (conf && !panne) n.pd = Date.now();
-  return { r, panne, annuler: C.poser([["vins", n]]) };
+  return { r, panne, code, annuler: C.poser([["vins", n]]) };
 }
 
 /** Cherche un prix publié pour un vin, et ses médailles quand il le faut. Rien de prouvé : on retient la date, pas un prix deviné.
@@ -411,7 +415,7 @@ async function verifierScript(encore) {
 }
 /** Retire ce qui avait été pris sur la page d'un autre vin, avant que l'appli ne sache le vérifier. */
 function verifierPages() {
-  if (saisie() || E.ajout || E.lot || E.lotP || E.cherche || E.prix || document.querySelector("dialog[open]")) return;
+  if (saisie() || E.ajout || enCours || E.lotP || E.cherche || E.prix || document.querySelector("dialog[open]")) return;
   const L = C.vins().map(w => [w, nettoyer(w)]).filter(x => x[1]); if (!L.length) return; C.poser(L.map(x => ["vins", x[1]]));
   const n = L.filter(([a, b]) => a.px && !b.px).length; for (const [a, b] of L) if (a.t && !b.t) ficheAuto(a.id, 1); if (!saisie()) dessiner();
   if (n) rendu(n > 1 ? `${n} prix en ligne retirés` : "Un prix en ligne retiré", ["Ils venaient de la page d'un autre vin. L'appli vérifie maintenant que la page parle bien du même vin.", "Tes prix notés n'ont pas bougé.", "Pour les chercher à nouveau : Compte, « Recherche en ligne »."], {});
@@ -420,29 +424,41 @@ function verifierPages() {
     Si l'IA n'est pas disponible, le vin attend dans R.suite et l'appli réessaie d'elle-même. */
 function ficheAuto(id, refaire = 0) {
   const w = C.vin(id); if (!w || w.todo || w.zb) return; /* les recherches de l'IA sont faites pour le vin */ const h = enrichir(w); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
-  if (R.demo) return; garderReglages({ suite: [...(R.suite || []).filter(x => x.id !== id), { id, n: 0, ...(refaire ? { r: 1 } : {}) }].slice(-200) }); if (R.suiteApres > Date.now() + 2 * 6e4) return; garderReglages({ suiteApres: 0 }); viderSuite();
+  if (R.demo) return; garderReglages({ suite: [...(R.suite || []).filter(x => x.id !== id), { id, n: 0, ...(refaire ? { r: refaire } : {}) }].slice(-200) }); if (R.suiteApres > Date.now() + 2 * 6e4) return; garderReglages({ suiteApres: 0 }); viderSuite();
+}
+/** Un lot : plusieurs vins à chercher, gardé sur l'appareil. Il se met en pause, reprend seul, et ne refait jamais ce qui est fait. */
+const aChercher = id => due(!!lireRelais(etat.reg.rl?.v))(C.vin(id));
+function enLot(ids) { ids = ids.filter(aChercher); if (!ids.length || R.demo || !cle()) return 0; garderReglages({ lot: { ids: [...new Set([...(R.lot?.ids || []).filter(C.vin), ...ids])], a: R.lot?.a || {}, p: 0 } }); viderSuite(); return ids.length; }
+function finLot() {
+  if (!R.lot || R.lot.ids.some(aChercher)) return; const V = R.lot.ids.map(C.vin).filter(Boolean), web = V.filter(w => w.fe === "web").length, est = V.filter(w => w.fe === "est").length; garderReglages({ lot: null }); E.maj = V.map(w => w.id);
+  if (!saisie()) dessiner(); if (V.length) dit(`Recherche terminée : ${pl(web, "période")} avec une source, ${pl(est, "estimation")}.`);
 }
 let enCours = false;
 async function viderSuite() {
-  if (enCours || E.lot || R.demo || !cle() || !navigator.onLine || R.suiteApres > Date.now()) return; enCours = true;
-  const retirer = id => garderReglages({ suite: (R.suite || []).filter(x => x.id !== id) }), plusTard = min => garderReglages({ suiteApres: Date.now() + min * 6e4 });
+  if (enCours || E.lotP || R.demo || !cle() || !navigator.onLine || R.suiteApres > Date.now()) return; enCours = true;
+  const retirer = id => garderReglages({ suite: (R.suite || []).filter(x => x.id !== id) });
+  // Les bouteilles qui viennent d'être ajoutées d'abord, puis le lot.
+  const prochain = () => { const t = Date.now(), S = R.suite || [], x = S.find(x => !(x.a > t)); if (x) return x; const id = R.lot && !R.lot.p && R.lot.ids.find(id => !(R.lot.a?.[id] > t) && !S.some(x => x.id === id) && aChercher(id)); return id ? { id, lot: 1 } : null; };
   try {
-    while (R.suite?.length && navigator.onLine && !E.lot && cle()) {
-      const x = R.suite[0], id = x.id, w = C.vin(id), ici = () => route().join("-") === "vin-" + id && !saisie(); if (!w || w.fo && !x.n && !x.r) { retirer(id); continue; }
-      x.n++; garderReglages({ suite: R.suite }); E.auto = id; if (ici()) dessiner(); let e = null, r = null; try { r = await completer(id); } catch (y) { e = y; } E.auto = "";
-      // Cinq essais au plus par vin. Une coupure de réseau ne compte pas.
-      if (!ici()) { } else if (!e && !r?.panne) dit("Fiche complétée."); else if (x.n === 1) dit("L'IA n'est pas disponible. La fiche se complétera plus tard, toute seule.");
-      if (!e && !r?.panne || x.n >= 5 && e?.message !== "reseau") retirer(id); else if (e?.message === "reseau") { x.n--; garderReglages({ suite: R.suite }); }
-      if (ici()) dessiner(); if (e || r?.panne) { console.warn("fiche", e?.message || r.panne); plusTard({ minute: 2, reseau: 1, cle: 60, jour: 180 }[e?.message] || 30); break; }
-      if (R.suite.length) await attendre(7000);
+    for (let x; navigator.onLine && cle() && !E.lotP && (x = prochain());) {
+      const id = x.id, w = C.vin(id), ici = () => route().join("-") === "vin-" + id && !saisie(); if (!w || !x.r && !aChercher(id)) { retirer(id); continue; }
+      E.auto = id; if (ici()) dessiner(); let code = "", r = null; try { r = await completer(id, null, x.r === 2 ? 2 : 1); code = r?.code || ""; } catch (y) { code = y.message === "relais" ? y.relais === "jour" ? "jourRelais" : y.relais : y.message || "panne"; } E.auto = "";
+      if (!code && !x.r && aChercher(id)) code = "rate"; const p = code ? reprise(code) : null;
+      if (ici()) dit(!code ? "Fiche complétée." : "La recherche n'est pas disponible. Elle se fera plus tard, toute seule.");
+      if (!code) { retirer(id); garderReglages({ suiteM: "" }); }
+      else if (p.vin) { const n = x.n || 0; if (x.lot) garderReglages({ lot: R.lot && { ...R.lot, a: { ...R.lot.a, [id]: report(2) } } }); else garderReglages({ suite: R.suite.map(y => y.id === id ? { ...y, n: n + 1, a: report(n) } : y) }); }
+      const v = route()[0]; if (ici() || ["vins", "reglages"].includes(v) && R.lot && !saisie()) dessiner();
+      if (code) console.warn("fiche", code); if (p?.a) { garderReglages({ suiteApres: p.a, suiteM: code }); if (["vins", "reglages"].includes(route()[0]) && !saisie()) dessiner(); break; }
+      finLot(); if (prochain()) await attendre(7000);
     }
+    finLot();
   } finally { enCours = false; E.auto = ""; }
 }
 
 /** Goût des vins déjà en cave, par groupes de 25 au lieu d'une demande par vin. Attend que tout soit synchronisé, pour ne pas passer devant une modification faite ailleurs. */
 let goute = false;
 async function gouterCave() {
-  if (goute || enCours || E.lot || R.demo || !cle() || !navigator.onLine || R.goutApres > Date.now() || R.fid && (!drive.connecte() || R.sale)) return; goute = true; let faits = 0;
+  if (goute || enCours || R.demo || !cle() || !navigator.onLine || R.goutApres > Date.now() || R.fid && (!drive.connecte() || R.sale)) return; goute = true; let faits = 0;
   try {
     for (;;) {
       const V = C.vins().filter(w => !w.si?.x && w.n && w.c && !w.todo && !(R.suite || []).some(x => x.id === w.id)).slice(0, 25); if (!V.length) break;
@@ -694,7 +710,8 @@ const enFond = async () => { const A = resas.reprendreAnciennes(C); if (A.length
 const apports = (a, b) => [["apo", "apogée", a.f !== b.f || a.t !== b.t || String(a.tw || "") !== String(b.tw || "")], ...Object.entries({ app: "appellation", cep: "cépages", deg: "degré", srv: "service", car: "carafage" }).map(([k, l]) => [k, l, b.tk[k] !== a.tk[k]]), ["r", "région", a.r !== b.r], ["gout", "dégustation", JSON.stringify(a.si || "") !== JSON.stringify(b.si || "")], ["vn", "vigneron", b.vg.nom !== a.vg.nom], ["vu", "site du vigneron", b.vg.url !== a.vg.url], ["px", "prix en ligne", !!b.px && b.px.d !== a.px?.d], ["or", "médaille ou étoile", (b.or || []).length > (a.or || []).length]].filter(x => x[2]);
 
 /** L'année change la période : si elle n'est plus connue, l'IA la redonne. */
-function anChange(avant) { const w = C.vin(avant.id); if (w && w.y !== avant.y && !w.t && !w.tw) ficheAuto(w.id, 1); }
+/** Une autre année se cherche en ligne. Une base devenue sûre (cépages notés, par exemple) permet l'estimation, sans refaire la recherche. */
+function anChange(avant) { const w = C.vin(avant.id); if (!w || w.zb || w.t || w.tw) return; if (w.y !== avant.y) ficheAuto(w.id, 1); else if (!socle(avant).ok && socle(w).ok) ficheAuto(w.id, w.fw ? 2 : 1); }
 
 // ---------- Actions
 /** Ce qu'il reste à chercher pour toute la cave. tout : même ce qui a été cherché récemment. */
@@ -965,7 +982,7 @@ const A = {
   ouvrirRecherche() { aller("reglages"); setTimeout(() => montrer("", cle() ? "Recherche en ligne" : "Lecture des étiquettes et IA"), 150); },
   /** Une recherche pour toute la cave, un vin après l'autre. Chaque résultat est gardé : reprendre continue là où on s'est arrêté. */
   async lotPrix(d = {}) {
-    if (E.lotP || E.lot) return; const L = E.lotP = { i: 0, n: 0, ok: 0, m: 0 }; await verifierScript(); if (E.lotP !== L) return;
+    if (E.lotP) return; const L = E.lotP = { i: 0, n: 0, ok: 0, m: 0 }; await verifierScript(); if (E.lotP !== L) return;
     const M = LOTS[d.quoi || "reste"], ids = C.vins().filter(w => { const q = M(w); return q.prix || q.primes; }).map(w => w.id); L.n = ids.length; dessiner(); let x = null, rate = 0;
     for (let k = 0; k < ids.length; k++) {
       if (E.lotP !== L) return; L.i = k + 1; pastille(); const w = C.vin(ids[k]), q = w ? M(w) : {};
@@ -1005,18 +1022,9 @@ const A = {
     if (route().join("-") === "vin-" + d.id) { if (K[0]?.[0] === "apo" || !K.length) montrer("#apogee"); else montrer("", K[0][0] === "px" ? "Valeur" : "Fiche technique"); }
     dit(K.length ? `Mis à jour : ${K.map(k => k[1]).join(", ")}.` : "Rien de nouveau pour ce vin.", K.length ? r.annuler : undefined);
   },
-  async lot() {
-    if (E.lotP) return;
-    const ids = C.vins().filter(aCompleter(!!lireRelais(etat.reg.rl?.v))).map(w => w.id), L = E.lot = { i: 0, n: ids.length }; dessiner(); let m = "Recherche terminée.", web = 0;
-    let x = null, rate = 0, panneLot = "";
-    for (let k = 0; k < ids.length; k++) {
-      if (E.lot !== L) return; L.i = k + 1; pastille();
-      try { const z = await completer(ids[k]); if (z?.r.web) web++; if (z?.panne) panneLot = z.panne; }
-      catch (e) { if (e.message === "minute" && rate < 3) { rate++; k--; await attendre(Math.min(90, e.attente || 60) * 1e3); continue; } if (e.message !== "ia") { x = e; break; } }
-      rate = 0; if (L.i < L.n) await attendre(7000);
-    }
-    if (E.lot !== L) return; E.lot = null; E.maj = ids.filter(i => C.vin(i)?.fo); if (!saisie()) dessiner(); x ? expliquer(x) : dit(panneLot || (web ? `${m} ${pl(web, "apogée")} avec source.` : "Terminé. Les apogées trouvées sont des estimations de l'IA."));
-  }, stopLot() { E.lot = null; dessiner(); },
+  /** Toute la cave en une fois. Repris là où il en était. */
+  lot() { garderReglages({ suiteApres: 0, suiteM: "" }); if (R.lot) garderReglages({ lot: { ...R.lot, p: 0, a: {} } }); const n = enLot(C.vins().map(w => w.id)); dessiner(); if (!n) { finLot(); dit("Tout a déjà été cherché."); } },
+  stopLot() { if (R.lot) garderReglages({ lot: { ...R.lot, p: 1 } }); dessiner(); dit("En pause. Ce qui est fait est gardé."); },
   async driveConnexion() { try { if (R.demo) { await quitterExemple(); dessiner(); } if (await drive.retrouver()) { E.rien = false; dessiner(); await synchro("bouton"); aller("accueil"); } else { E.rien = true; if (route()[0] === "reglages") dessiner(); else aller("reglages"); } } catch (e) { dit(dire(e)); } },
   autreCompte() { drive.deconnecter(); E.rien = false; dessiner(); },
   async driveMien() { try { await quitterExemple(); await drive.ouvrirMaCave(); refuse = false; dessiner(); await synchro("bouton"); } catch (e) { dit(dire(e)); } },
@@ -1060,7 +1068,7 @@ const F = {
     if (k === "da" || k === "y") { const q = k === "da" && entree(v, $("#chm").value); if (k === "da" && v && !q) { E.champ = "da"; return dit("Écris une année passée, comme 2024. Le mois est facultatif."); } const u = C.poser([["vins", k === "da" ? { ...w, tv: q || null } : { ...w, y: nombre(v) }]]); anChange(w); document.activeElement?.blur(); dessiner(); return dit("Fiche mise à jour.", u); }
     if (k === "ra") { const y = nombre(v); if (v && !(y >= 1950 && y <= new Date().getFullYear())) { E.champ = "ra"; return dit("Écris une année passée, comme 2019."); } const u = C.poser([["vins", { ...w, ra: y }]]); document.activeElement?.blur(); dessiner(); return dit(y ? "Repère noté." : "Repère effacé.", u); }
     if (k === "vu") { let x = v && !/^https?:\/\//i.test(v) ? "https://" + v : v.replace(/^http:/i, "https:"); try { if (x && !new URL(x).hostname.includes(".")) throw 0; } catch { E.champ = "vu"; return dit("Cette adresse ne ressemble pas à un site. Exemple : domaine-exemple.fr"); } const u = C.poser([["vins", { ...w, vg: { ...w.vg, url: x } }]]); document.activeElement?.blur(); dessiner(); return dit("Site enregistré.", u); }
-    const u = C.poser([["vins", k === "r" ? { ...w, r: v } : k === "vn" ? { ...w, vg: { ...w.vg, nom: v } } : { ...w, ...(k === "cep" ? { te: 0 } : {}), tk: { ...w.tk, [k]: v } }]]); document.activeElement?.blur(); dessiner(); dit("Fiche mise à jour.", u);
+    const u = C.poser([["vins", k === "r" ? { ...w, r: v } : k === "vn" ? { ...w, vg: { ...w.vg, nom: v } } : { ...w, ...(k === "cep" ? { te: 0 } : {}), tk: { ...w.tk, [k]: v } }]]); anChange(w); document.activeElement?.blur(); dessiner(); dit("Fiche mise à jour.", u);
   },
   ean(f) {
     const w = C.vin(f.dataset.id), c = code13($("#eanv").value.replace(/\D/g, "")); if (!c) return dit("Ce numéro ne correspond pas à un code-barres. Vérifie les 13 chiffres."); const u = C.poser([["vins", { ...w, ean: [...new Set([...w.ean, c])] }]]); document.activeElement?.blur(); dessiner(); dit("Code-barres ajouté.", u);
@@ -1095,13 +1103,13 @@ async function importer(fichier) {
     const texte = await fichier.text(), brut = JSON.parse(texte); if (R.demo) { lire(brut); await quitterExemple(); } else await copieDuJour("avant un import");
     if (Array.isArray(brut?.reservations)) return await importerResas(brut);
     if (brut?.complement || brut?.etiquettes) return await importerFiches(brut);
-    const d = lire(brut), n = C.enCave().length, vins = Object.keys(d.vins).filter(id => !C.vin(id)).length; d.reg = {};
+    const d = lire(brut), n = C.enCave().length, neufsV = Object.keys(d.vins).filter(id => !C.vin(id)), vins = neufsV.length; d.reg = {};
     // Casiers : un fichier choisi à la main l'emporte sur les réglages en place. Un fichier de casiers seul remplace la disposition.
     const seul = !Object.keys(d.vins).length, memes = (a, b) => JSON.stringify({ ...a, u: 0 }) === JSON.stringify({ ...b, u: 0 });
     const cas = Object.values(d.cas).filter(r => r.del ? C.casier(r.id) : !C.casier(r.id) || !memes(C.casier(r.id), r)); if (seul) for (const r of C.casiers()) if (!d.cas[r.id]) cas.push({ id: r.id, del: 1 });
     d.cas = {}; const { change } = fusionner(etat, d), u = cas.length ? C.poser(cas.map(r => ["cas", r])) : null; if (change && !u) C.poser([]);
-    await enregistre(); const plus = C.enCave().length - n;
-    rendu(plus || u || change ? "Import réussi" : "Rien de nouveau", plus || u || change ? [plus > 0 && `${pl(plus, "bouteille")} ajoutée${plus > 1 ? "s" : ""}.`, vins > 0 && `${pl(vins, "vin")} en plus.`, u && `${pl(cas.length, "casier")} mis à jour.`, change && !plus && !vins && "Des fiches plus récentes ont été reprises."] : ["Tout ce fichier est déjà dans ta cave. Rien n'a changé."], { u: plus > 0 ? null : u, voir: seul ? "cave" : "accueil", bouton: seul ? "Voir ma cave" : "Voir l'accueil" });
+    await enregistre(); const plus = C.enCave().length - n, enCherche = enLot(neufsV);
+    rendu(plus || u || change ? "Import réussi" : "Rien de nouveau", plus || u || change ? [plus > 0 && `${pl(plus, "bouteille")} ajoutée${plus > 1 ? "s" : ""}.`, vins > 0 && `${pl(vins, "vin")} en plus.`, enCherche && `${pl(enCherche, "vin")} à chercher en ligne : ça se fait tout seul, l'appli ouverte. Tu peux mettre en pause dans Vins.`, u && `${pl(cas.length, "casier")} mis à jour.`, change && !plus && !vins && "Des fiches plus récentes ont été reprises."] : ["Tout ce fichier est déjà dans ta cave. Rien n'a changé."], { u: plus > 0 ? null : u, voir: seul ? "cave" : "accueil", bouton: seul ? "Voir ma cave" : "Voir l'accueil" });
     dessiner();
   } catch (e) { ratage(e); }
 }
@@ -1116,8 +1124,9 @@ async function importerFiches(brut) {
   const u = defaire || vues ? () => { defaire?.(); if (A.length) garderReglages({ impOte: A.map(x => x[1].id) }); if (vues) { E.serie = S0; if (S0) garderSerie(); else serie.vider(); } } : null;
   await enregistre(); const inconnus = bons.length - connus.length, refus = tous.length - bons.length, deja = connus.length - N.length, s = n => n > 1 ? "s" : "";
   for (const id in K.V) anChange(avant[id]);
+  const enCherche = enLot(A.filter(x => x[0] === "vins").map(x => x[1].id));
   E.maj = L.map(([, w]) => w.id); if (L.length) { E.filtre = "maj"; E.q = ""; E.cr = []; } dessiner();
-  rendu(u ? "Import réussi" : "Rien de nouveau", [vues && `${pl(vues, "bouteille")} comptée${s(vues)} dans l'inventaire, d'après tes photos.`, brut.inventaire && !vues && "Ces bouteilles étaient déjà comptées.", brut.inventaire && mis("ph") && `${pl(mis("ph"), "photo")} d'étiquette mise${s(mis("ph"))} sur les fiches${mis("to") ? `, et ${mis("to")} du dos` : ""}.`, (nv || nb) && `${[nv && pl(nv, "vin"), nb && pl(nb, "bouteille")].filter(Boolean).join(" et ")} ajouté${nv && !nb ? s(nv) : "es"} à ta cave.`, K.T.length && `Corrigé d'après l'étiquette :`, ...K.T, N.length && `${pl(N.length, "vin")} complété${s(N.length)}.`, deja && `${pl(deja, "vin")} inchangé${s(deja)}, déjà à jour.`, inconnus && `${pl(inconnus, "vin")} laissé${s(inconnus)} de côté : pas dans ta cave.`, refus && `${pl(refus, "ligne")} illisible${s(refus)}, laissée${s(refus)} de côté.`, L.length && (K.T.length ? "Le reste de ce que tu avais écrit n'a pas été remplacé." : "Ce que tu avais écrit n'a pas été remplacé.")], { u, voir: vues ? "serie" : L.length ? "vins" : "", bouton: vues ? "Voir l'inventaire" : "Voir les vins complétés" });
+  rendu(u ? "Import réussi" : "Rien de nouveau", [vues && `${pl(vues, "bouteille")} comptée${s(vues)} dans l'inventaire, d'après tes photos.`, brut.inventaire && !vues && "Ces bouteilles étaient déjà comptées.", brut.inventaire && mis("ph") && `${pl(mis("ph"), "photo")} d'étiquette mise${s(mis("ph"))} sur les fiches${mis("to") ? `, et ${mis("to")} du dos` : ""}.`, (nv || nb) && `${[nv && pl(nv, "vin"), nb && pl(nb, "bouteille")].filter(Boolean).join(" et ")} ajouté${nv && !nb ? s(nv) : "es"} à ta cave.`, enCherche && `${pl(enCherche, "vin")} à chercher en ligne : ça se fait tout seul, l'appli ouverte.`, K.T.length && `Corrigé d'après l'étiquette :`, ...K.T, N.length && `${pl(N.length, "vin")} complété${s(N.length)}.`, deja && `${pl(deja, "vin")} inchangé${s(deja)}, déjà à jour.`, inconnus && `${pl(inconnus, "vin")} laissé${s(inconnus)} de côté : pas dans ta cave.`, refus && `${pl(refus, "ligne")} illisible${s(refus)}, laissée${s(refus)} de côté.`, L.length && (K.T.length ? "Le reste de ce que tu avais écrit n'a pas été remplacé." : "Ce que tu avais écrit n'a pas été remplacé.")], { u, voir: vues ? "serie" : L.length ? "vins" : "", bouton: vues ? "Voir l'inventaire" : "Voir les vins complétés" });
 }
 /** Réservations préparées ailleurs. Redonner le même fichier ne crée rien en double, et ce qui a été changé dans l'appli n'est pas touché. */
 async function importerResas(brut) {
