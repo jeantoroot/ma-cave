@@ -84,21 +84,32 @@ export async function redresserAncienne(src) {
   return Math.abs(s / aire - 1) < .06 ? redresser(src, P, Math.max(w, h), { ajuste: false, lumiere: false }) : "";
 }
 
-/** Ombres atténuées, teinte de l'éclairage adoucie, contraste étalé. */
+/** Éclairage de la photo, en logarithme, sur une grille de N sur N. Une ombre change doucement d'une case à l'autre, un dessin change d'un coup :
+    on ne garde que les variations douces, puis on reconstruit la lumière qui les explique. Un aplat sombre voulu par l'étiquette reste donc sombre. */
+function lumiereDe(d, w, h, N, lum) {
+  const L = new Float32Array(N * N), H = new Uint16Array(128); let avant = 0;
+  for (let c = 0; c < N * N; c++) {
+    const cx = c % N, cy = c / N | 0, x0 = cx * w / N | 0, x1 = Math.max(x0 + 1, (cx + 1) * w / N | 0), y0 = cy * h / N | 0, y1 = Math.max(y0 + 1, (cy + 1) * h / N | 0); H.fill(0); let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const p = (y * w + x) * 4; if (d[p + 3] > 200) { H[lum(p) >> 1]++; n++; } }
+    let r = n * .8, q = 0; while (q < 127 && (r -= H[q]) > 0) q++; avant = L[c] = n ? Math.log(q * 2 + 6) : avant; // le papier, pas l'encre
+  }
+  const doux = (a, b) => { const g = L[b] - L[a]; return Math.abs(g) < .13 ? g : 0; }, I = new Float32Array(N * N);
+  for (let t = 0; t < 220; t++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const c = y * N + x; let s = 0, n = 0; if (x) { s += I[c - 1] + doux(c - 1, c); n++; } if (x < N - 1) { s += I[c + 1] - doux(c, c + 1); n++; } if (y) { s += I[c - N] + doux(c - N, c); n++; } if (y < N - 1) { s += I[c + N] - doux(c, c + N); n++; }
+    I[c] += 1.85 * (s / n - I[c]);
+  }
+  return I;
+}
+/** Ombres débouchées, teinte de l'éclairage adoucie, contraste un peu étalé. Léger exprès : rien n'est brûlé, une étiquette sombre reste sombre. */
 export function eclairer(D) {
-  const { data: d, width: w, height: h } = D, N = 7, lum = p => .3 * d[p] + .59 * d[p + 1] + .11 * d[p + 2];
-  const rang = (a, q) => a.sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] ?? 0;
-  // Clarté du papier, zone par zone.
-  const Z = Array.from({ length: N * N }, (_, n) => { const a = [], cx = n % N, cy = n / N | 0; for (let y = Math.floor(cy * h / N); y < (cy + 1) * h / N; y += 2) for (let x = Math.floor(cx * w / N); x < (cx + 1) * w / N; x += 2) { const p = (Math.min(y, h - 1) * w + Math.min(x, w - 1)) * 4; if (d[p + 3] > 200) a.push(lum(p)); } return a.length > 8 ? rang(a, .8) : 0; });
-  const vues = Z.filter(Boolean), fort = Math.max(1, rang([...vues], .92)), clair = rang([...vues], .4) > fort * .5; // sinon l'étiquette est sombre : on n'éclaircit pas ses aplats
-  const gain = Z.map(z => clair ? z < fort * .4 ? 1 : entre((fort / z) ** .75, 1, 1.7) : 1);
+  const { data: d, width: w, height: h } = D, N = 40, lum = p => .3 * d[p] + .59 * d[p + 1] + .11 * d[p + 2], rang = (a, q) => a.sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] ?? 0;
+  const I = lumiereDe(d, w, h, N, lum), fort = rang([...I], .9), gain = [...I].map(v => Math.exp(entre((fort - v) * .8, 0, .95)));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const gx = entre((x + .5) / w * N - .5, 0, N - 1.001), gy = entre((y + .5) / h * N - .5, 0, N - 1.001), i = gx | 0, j = gy | 0, u = gx - i, v = gy - j, n = j * N + i, p = (y * w + x) * 4;
-    const f = (gain[n] * (1 - u) + gain[n + 1] * u) * (1 - v) + (gain[n + N] * (1 - u) + gain[n + N + 1] * u) * v;
-    d[p] = d[p] * f; d[p + 1] = d[p + 1] * f; d[p + 2] = d[p + 2] * f;
+    let f = (gain[n] * (1 - u) + gain[n + 1] * u) * (1 - v) + (gain[n + N] * (1 - u) + gain[n + N + 1] * u) * v; f = Math.min(f, 250 / Math.max(1, d[p], d[p + 1], d[p + 2])); if (f > 1) { d[p] *= f; d[p + 1] *= f; d[p + 2] *= f; }
   }
   const T = [[], [], []], Y = []; for (let p = 0; p < d.length; p += 4 * 7) { if (d[p + 3] < 200) continue; Y.push(lum(p)); for (let j = 0; j < 3; j++) T[j].push(d[p + j]); }
-  const bas = rang(Y, .01), haut = Math.max(bas + 60, rang(Y, .97)), blanc = T.map(t => Math.max(1, rang(t, .9))), m = Math.max(...blanc);
-  const teinte = blanc.map(b => clair ? entre((m / b) ** .6, 1, 1.35) : 1), B = Math.min(bas, 40), k = Math.min(clair ? 1.6 : 1.2, 240 / (haut - B));
-  for (let p = 0; p < d.length; p += 4) for (let j = 0; j < 3; j++) d[p + j] = (d[p + j] * teinte[j] - B) * k;
+  const bas = rang(Y, .01), haut = Math.min(255, Math.max(bas + 60, rang(Y, .97))), clair = rang(Y, .5) > haut * .55, blanc = T.map(t => Math.max(1, rang(t, .9))), m = Math.max(...blanc);
+  const teinte = blanc.map(b => clair ? entre((m / b) ** .5, 1, 1.25) : 1), B = Math.min(bas, 30), k = entre(236 / (haut - B), 1, clair ? 1.5 : 1.15);
+  for (let p = 0; p < d.length; p += 4) for (let j = 0; j < 3; j++) { const v = (d[p + j] * teinte[j] - B) * k; d[p + j] = v > 225 ? 225 + 30 * (1 - Math.exp((225 - v) / 30)) : v; }
 }

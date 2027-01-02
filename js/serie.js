@@ -83,3 +83,7 @@ export function compte(S, C) {
   for (const w of C.vins()) { const m = C.enCave(w.id).length - (V.get(w.id) || 0); if (m > 0) R.manque.push({ w, n: m }); }
   for (const [id, v] of V) { const n = v - C.enCave(id).length; if (n > 0) R.plus.push({ w: C.vin(id), n }); } return R;
 }
+
+// ---------- Dossier du téléphone où copier les photos
+export const garderDossier = d => op("readwrite", s => s.put(d, "dossier"));
+export const lireDossier = () => op("readonly", s => s.get("dossier"));

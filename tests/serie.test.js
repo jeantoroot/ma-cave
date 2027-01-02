@@ -35,3 +35,7 @@ test("bilan : chaque bouteille photographiée compte pour une", () => {
   const B = [{ w: "a" }, { w: "a" }, { w: "b" }], C = { vin: id => V.find(w => w.id === id), vins: () => [V[0], V[1]], enCave: id => B.filter(b => !id || b.w === id) }, x = w => ({ e: "ok", w });
   const r = compte({ L: [x("a"), x("b"), x("b"), { e: "doute" }, { e: "att" }] }, C); assert.equal(r.vues, 3); assert.equal(r.total, 3); assert.deepEqual(r.manque.map(m => [m.w.id, m.n]), [["a", 1]]); assert.deepEqual(r.plus.map(m => [m.w.id, m.n]), [["b", 1]]); assert.equal(r.attente, 1); assert.equal(r.doutes.length, 1);
 });
+test("lumière : une ombre douce est débouchée, un aplat sombre reste sombre, rien n'est brûlé", async () => {
+  const { eclairer } = await import("../js/photo.js"), W = 200, H = 200, image = f => { const d = new Uint8ClampedArray(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = f(x, y), p = (y * W + x) * 4; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255; } const D = { data: d, width: W, height: H }; eclairer(D); return (x, y) => d[(y * W + x) * 4]; };
+  const ombre = image(x => 90 + 130 * x / W); assert.ok(ombre(10, 100) > 135, "ombre " + ombre(10, 100)); const aplat = image((x, y) => y < 100 ? 225 : 30); assert.ok(aplat(100, 160) < 45); assert.ok(aplat(100, 40) < 252); const blanc = image(() => 250); assert.ok(blanc(100, 100) < 256 && blanc(100, 100) > 220);
+});
