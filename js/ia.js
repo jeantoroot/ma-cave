@@ -49,6 +49,8 @@ const DUREE = w => w.y ? "" : "\nCe vin est sans millésime. Dans de et a, ne do
 const fenetre = (w, d) => { let f = n(d.de), t = n(d.a); if (f > t) [f, t] = [t, f]; if (!w.y) return t > 0 && t <= 60 ? { f: 0, t: 0, tw: [f, t] } : { f: 0, t: 0 }; return f > 1900 && t < 2150 && t >= w.y ? { f, t } : { f: 0, t: 0 }; };
 const s = String, n = x => Number(x) > 0 ? Math.round(Number(x)) : 0, COUL = { rouge: "R", blanc: "B", rose: "P", bulles: "S", doux: "D", orange: "O" };
 
+/** Une photo, ou plusieurs vues de la même bouteille. */
+const vues = p => [p].flat().map(x => ({ inline_data: { mime_type: x.slice(5, x.indexOf(";")), data: x.split(",")[1] } }));
 const CONTOUR = "contour : six points du bord de l'étiquette principale, dans cet ordre : coin haut gauche, milieu du bord haut, coin haut droit, coin bas droit, milieu du bord bas, coin bas gauche. Chaque point est donné par y puis x, de 0 à 1000, soit douze nombres.";
 const contourDe = L => Array.isArray(L) && L.length === 12 ? [0, 1, 2, 3, 4, 5].map(i => [L[2 * i + 1] / 1000, L[2 * i] / 1000]) : null;
 /** Contrôles simples : un degré de vin est entre 5 et 23, un millésime n'est pas dans le futur. */
@@ -62,8 +64,8 @@ const goutDe = g => ({ d: g?.douceur, p: g?.corps, m: g?.style, a: g?.aromes, x:
 export async function lireEtiquette(photo, cle) {
   const T = "STRING", I = "INTEGER";
   const { d } = await demander(LECTURE, cle, {
-    contents: [{ parts: [{ inline_data: { mime_type: photo.slice(5, photo.indexOf(";")), data: photo.split(",")[1] } }, {
-      text: `Lis l'étiquette de cette bouteille de vin. N'invente rien : laisse vide ce que tu ne lis pas et ne peux pas déduire avec certitude.
+    contents: [{ parts: [...vues(photo), {
+      text: `${Array.isArray(photo) && photo.length > 1 ? `Voici ${photo.length} vues de la même bouteille : réunis ce qu'elles montrent. Le contour demandé est celui de l'étiquette sur la première photo. ` : ""}Lis l'étiquette de cette bouteille de vin. N'invente rien : laisse vide ce que tu ne lis pas et ne peux pas déduire avec certitude.
 nom : producteur ou château, puis cuvée ou appellation. millesime : l'année imprimée sur l'étiquette ou la bouteille, sinon 0. Ne la devine jamais. region : région viticole courte (Alsace, Loire, Bordeaux...), ou pays si ce n'est pas la France. couleur : inconnue si tu n'es pas sûr. volume_cl : le volume imprimé, sinon 0. appellation (sans les mots « contrôlée » ou « protégée »), cepages, degre (le nombre seul) : seulement s'ils sont imprimés, sinon vide. vigneron : le domaine, le château ou la maison, sinon vide. accords : trois idées de plats, courtes, en français.
 ${CONTOUR}` }] }],
     generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["nom", "millesime", "couleur", "region", "volume_cl", "appellation", "cepages", "degre", "vigneron", "accords", "contour"], properties: { nom: { type: T }, millesime: { type: I }, couleur: { type: T, enum: [...Object.keys(COUL), "inconnue"] }, region: { type: T }, volume_cl: { type: "NUMBER" }, appellation: { type: T }, cepages: { type: T }, degre: { type: T }, vigneron: { type: T }, accords: { type: "ARRAY", items: { type: T } }, contour: { type: "ARRAY", items: { type: I } } } } }
@@ -77,23 +79,23 @@ ${CONTOUR}` }] }],
 export async function trierPhotos(photos, cle) {
   const { d } = await demander(LECTURE, cle, {
     contents: [{ parts: [...photos.flatMap((p, i) => [{ text: `Photo ${i + 1}` }, { inline_data: { mime_type: p.slice(5, p.indexOf(";")), data: p.split(",")[1] } }]), {
-      text: `Voici ${photos.length} photos de bouteilles de vin, dans l'ordre. Pour chacune, dans le même ordre, dis ce qu'on voit. devant : l'étiquette principale, avec le nom du vin en grand. dos : la contre-étiquette, avec un texte, un code-barres ou des mentions légales. autre : une partie de bouteille sans ces étiquettes. rien : pas de bouteille.` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["faces"], properties: { faces: { type: "ARRAY", items: { type: "STRING", enum: ["devant", "dos", "autre", "rien"] } } } } }
+      text: `Voici ${photos.length} photos de bouteilles de vin, dans l'ordre. Pour chacune, dans le même ordre, dis ce qu'on voit. devant : l'étiquette principale, avec le nom du vin en grand. dos : la contre-étiquette, avec un texte, un code-barres ou des mentions légales. autre : une partie de bouteille sans ces étiquettes. rien : pas de bouteille. suite : la même bouteille que la photo juste avant, prise autrement parce que son étiquette ne tenait pas sur une seule photo, par exemple l'autre moitié. Deux photos qui montrent chacune l'étiquette de devant entière sont deux bouteilles : réponds devant.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["faces"], properties: { faces: { type: "ARRAY", items: { type: "STRING", enum: ["devant", "dos", "autre", "suite", "rien"] } } } } }
   }, 3e4);
-  const F = (d.faces || []).map(x => ({ devant: "a", dos: "b", autre: "b", rien: "x" })[x]); if (F.length !== photos.length || F.some(x => !x)) throw new Error("ia"); return F;
+  const F = (d.faces || []).map(x => ({ devant: "a", dos: "b", autre: "b", suite: "b", rien: "x" })[x]); if (F.length !== photos.length || F.some(x => !x)) throw new Error("ia"); return F;
 }
 
 /** Étiquette arrière : seulement ce qui y est écrit. */
 export async function lireDos(photo, cle, coul = "") {
   const T = "STRING", v = (x, n) => s(x ?? "").trim().slice(0, n);
   const { d } = await demander(LECTURE, cle, {
-    contents: [{ parts: [{ inline_data: { mime_type: photo.slice(5, photo.indexOf(";")), data: photo.split(",")[1] } }, {
-      text: `Voici l'étiquette arrière d'une bouteille de vin. Relève seulement ce qui y est écrit, en français, et laisse vide tout le reste : n'invente et ne déduis rien.
+    contents: [{ parts: [...vues(photo), {
+      text: `${Array.isArray(photo) && photo.length > 1 ? `Voici ${photo.length} autres vues d'une même bouteille : réunis ce qu'elles montrent. vue : le numéro de la photo où la contre-étiquette se voit le mieux, 1 pour la première ; le contour est celui de cette photo. ` : ""}Voici l'étiquette arrière d'une bouteille de vin. Relève seulement ce qui y est écrit, en français, et laisse vide tout le reste : n'invente et ne déduis rien.
 cepages. degre : le nombre seul. service : température ou carafage conseillés. garde : la phrase sur la garde ou l'apogée. de et a : premières et dernières années conseillées si des années sont écrites, sinon 0. accords : plats conseillés, trois au plus, courts. texte : ce qui est intéressant sur le vin ou le domaine, en deux phrases courtes, sans publicité. aromes : les mots qui décrivent les arômes, la bouche et le style du vin, recopiés tels quels ; pas les plats. douceur : brut, sec, demi-sec, moelleux ou doux, si c'est écrit. code : les chiffres imprimés sous le code-barres. millesime : l'année de récolte si elle est imprimée, sinon 0 ; ne la devine jamais, et ne prends pas l'année de fondation du domaine ou d'une médaille. ${CONTOUR}` }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["cepages", "degre", "service", "garde", "de", "a", "accords", "texte", "aromes", "douceur", "code", "millesime", "contour"], properties: { millesime: { type: "INTEGER" }, aromes: { type: T }, douceur: { type: T }, contour: { type: "ARRAY", items: { type: "INTEGER" } }, cepages: { type: T }, degre: { type: T }, service: { type: T }, garde: { type: T }, de: { type: "INTEGER" }, a: { type: "INTEGER" }, accords: { type: "ARRAY", items: { type: T } }, texte: { type: T }, code: { type: T } } } }
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["cepages", "degre", "service", "garde", "de", "a", "accords", "texte", "aromes", "douceur", "code", "millesime", "contour"], properties: { vue: { type: "INTEGER" }, millesime: { type: "INTEGER" }, aromes: { type: T }, douceur: { type: T }, contour: { type: "ARRAY", items: { type: "INTEGER" } }, cepages: { type: T }, degre: { type: T }, service: { type: T }, garde: { type: T }, de: { type: "INTEGER" }, a: { type: "INTEGER" }, accords: { type: "ARRAY", items: { type: T } }, texte: { type: T }, code: { type: T } } } }
   }, 15e3);
   const f = n(d.de), t = n(d.a), ok = t > 1950 && t < 2150 && (!f || f <= t);
-  return { y: bonneAnnee(d.millesime), contour: contourDe(d.contour), si: duDos(d.aromes, d.douceur, coul), dos: { cep: v(d.cepages, 120), deg: bonDegre(d.degre), srv: v(d.service, 60), gar: v(d.garde, 160), txt: v(d.texte, 500) }, f: ok ? f || t : 0, t: ok ? t : 0, acc: (Array.isArray(d.accords) ? d.accords : []).slice(0, 3).map(a => v(a, 80)).filter(Boolean), code: v(d.code, 30) };
+  return { v: n(d.vue), y: bonneAnnee(d.millesime), contour: contourDe(d.contour), si: duDos(d.aromes, d.douceur, coul), dos: { cep: v(d.cepages, 120), deg: bonDegre(d.degre), srv: v(d.service, 60), gar: v(d.garde, 160), txt: v(d.texte, 500) }, f: ok ? f || t : 0, t: ok ? t : 0, acc: (Array.isArray(d.accords) ? d.accords : []).slice(0, 3).map(a => v(a, 80)).filter(Boolean), code: v(d.code, 30) };
 }
 
 /** Lit les pages trouvées par le relais. Une donnée publiée doit être citée mot pour mot, sinon elle devient une estimation. */
