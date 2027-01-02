@@ -1,5 +1,6 @@
 // État de la cave. Chaque fiche porte `u`, sa date de modification : la fusion
 // entre deux téléphones garde, fiche par fiche, la version la plus récente.
+import { boissonSure, genre, sorte, GENRES } from "./boissons.js";
 import { bonProfil, profil } from "./profil.js";
 export const TABLES = ["vins", "bts", "cas", "reg"];
 export const vide = () => ({ v: 1, vins: {}, bts: {}, cas: {}, reg: {} });
@@ -54,11 +55,12 @@ const anciens = L => (Array.isArray(L) ? L : []).slice(-12).map(p => ({ d: nb(p?
 function propre(t, id, r) {
   const u = nb(r.u, 1e14) || 1;
   if (r.del) { return { id, del: 1, u }; }
+  const z = t === "vins" && boissonSure(r.zb); if (z) r = { ...r, c: "", si: null, tw: null, f: 0, t: 0, po: null, qs: null }; // ni couleur, ni apogée, ni goût de vin
   const g = t === "vins" ? garde(r) : null;
   if (t === "vins") return {
-    // tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos (tp : recadrée).
+    // zb : pas un vin, voir boissons.js. tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos (tp : recadrée).
     // Ces champs, « te » (cépages estimés), « ta » (mots personnels), « sp » (à ne pas réunir avec ses autres millésimes), « si » (goût, voir profil.js), « rc » (coup de cœur), « qs » (questions en attente ou refusées, voir doutes.js), « qr » (page du QR code de l'étiquette, et date de sa lecture), « po » (période d'origine, quand il a noté la sienne), « or » (médailles et étoiles, voir primes.js) et « od » (date de leur recherche), « pr » (offerte par, ou achetée chez), « rp » (à racheter), « rv » (réservée pour) et « no » (note personnelle) se placent avant « n », dans l'ordre inverse de l'alphabet : à date égale, la fiche qui en a l'emporte sur celle d'une ancienne version de l'appli.
-    id, u, ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(r.tp && imageSure(r.to) ? { tp: 1 } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(r.sp ? { sp: 1 } : {}), ...(r.si ? { si: bonProfil(r.si, r.c) } : {}), ...(txt(r.rv, 60).trim() ? { rv: txt(r.rv, 60).trim() } : {}), ...(r.rp ? { rp: 1 } : {}), ...(r.rc ? { rc: 1 } : {}), ...(questionsSures(r.qs).length ? { qs: questionsSures(r.qs) } : {}), ...(lien(r.qr?.u) ? { qr: { u: lien(r.qr.u), ...(nb(r.qr.l, 1e14) ? { l: nb(r.qr.l, 1e14) } : {}) } } : {}), ...(txt(r.pr?.v, 60).trim() ? { pr: { q: r.pr.q === "a" ? "a" : "o", v: txt(r.pr.v, 60).trim() } } : {}), ...(nb(r.po?.t, 2300) && r.fe === "moi" ? { po: { f: nb(r.po.f, 2300), t: nb(r.po.t, 2300), e: ["web", "est", "dos"].includes(r.po.e) ? r.po.e : "est" } } : {}), ...(primesSures(r.or).length ? { or: primesSures(r.or) } : {}), ...(nb(r.od, 1e14) ? { od: nb(r.od, 1e14) } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
+    id, u, ...(z ? { zb: z } : {}), ...(r.tz && !nb(r.y, 2200) ? { tz: 1 } : {}), ...(g.tw ? { tw: g.tw } : {}), ...(nb(r.tv?.d, 1e14) ? { tv: { d: nb(r.tv.d, 1e14), s: r.tv.s === "moi" ? "moi" : "scan" } } : {}), ...(r.tp && imageSure(r.to) ? { tp: 1 } : {}), ...(imageSure(r.to) && r.to.length < 2e5 ? { to: r.to } : {}), ...(r.te && r.tk?.cep ? { te: 1 } : {}), ...(mesMots(r.ta).length ? { ta: mesMots(r.ta) } : {}), ...(r.sp ? { sp: 1 } : {}), ...(r.si ? { si: bonProfil(r.si, r.c) } : {}), ...(txt(r.rv, 60).trim() ? { rv: txt(r.rv, 60).trim() } : {}), ...(r.rp ? { rp: 1 } : {}), ...(r.rc ? { rc: 1 } : {}), ...(questionsSures(r.qs).length ? { qs: questionsSures(r.qs) } : {}), ...(lien(r.qr?.u) ? { qr: { u: lien(r.qr.u), ...(nb(r.qr.l, 1e14) ? { l: nb(r.qr.l, 1e14) } : {}) } } : {}), ...(txt(r.pr?.v, 60).trim() ? { pr: { q: r.pr.q === "a" ? "a" : "o", v: txt(r.pr.v, 60).trim() } } : {}), ...(nb(r.po?.t, 2300) && r.fe === "moi" ? { po: { f: nb(r.po.f, 2300), t: nb(r.po.t, 2300), e: ["web", "est", "dos"].includes(r.po.e) ? r.po.e : "est" } } : {}), ...(primesSures(r.or).length ? { or: primesSures(r.or) } : {}), ...(nb(r.od, 1e14) ? { od: nb(r.od, 1e14) } : {}), ...(txt(r.no, 1000).trim() ? { no: txt(r.no, 1000).trim() } : {}), n: txt(r.n, 160), y: nb(r.y, 2200), cl: nb(r.cl, 3000) || 75, c: /^[RBPSDO]$/.test(r.c) ? r.c : "", r: txt(r.r, 80),
     f: g.f, t: g.t, fe: g.fe ?? (["moi", "web", "est", "dos"].includes(r.fe) ? r.fe : ""), fx: g.fx ?? txt(r.fx, 400),
     fs: (Array.isArray(r.fs) ? r.fs : []).slice(0, 6).map(s => ({ t: txt(s?.t, 120), u: lien(s?.u) })).filter(s => s.u),
     b: nb(r.b), px: r.px && nb(r.px.v) ? { v: nb(r.px.v), d: nb(r.px.d, 1e14), s: txt(r.px.s, 120), u: lien(r.px.u), y: nb(r.px.y, 2200), ...(anciens(r.px.p).length ? { p: anciens(r.px.p) } : {}) } : null, pd: nb(r.pd, 1e14), h: (Array.isArray(r.h) ? r.h : []).slice(-60).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), s: txt(p?.s, 80), ...(lien(p?.u) ? { u: lien(p.u) } : {}) })).filter(p => p.d && p.v),
@@ -107,7 +109,10 @@ export function creerCave(etat, surChangement = () => { }) {
     toutes: () => Object.values(etat.bts).filter(b => !b.del && C.vin(b.w)),
     enCave: id => C.toutes().filter(b => !b.s && (!id || b.w === id)),
     sorties: () => C.toutes().filter(b => b.s).sort((a, b) => b.s.d - a.s.d || (a.id < b.id ? -1 : 1)),
-    vins() { const s = new Set(C.enCave().map(b => b.w)); return [...s].map(C.vin); },
+    /** Toutes les fiches en cave, ou un seul genre : « » vins, « a » autres boissons, « b » bières. */
+    fiches(g) { const s = new Set(C.enCave().map(b => b.w)), L = [...s].map(C.vin); return g === undefined ? L : L.filter(w => genre(w) === g); },
+    /** Les vins seulement : compteurs, apogée, accords et recherches les concernent eux. */
+    vins: () => C.fiches(""),
     /** Place -> bouteille. Si deux téléphones ont pris la même place, la plus récente la garde. */
     plan() {
       const p = {};
@@ -151,11 +156,11 @@ export function reunir(vins) {
 
 export const provenance = w => !w.pr ? "" : (w.pr.q === "a" ? "Achetée : " : "Offerte par ") + w.pr.v;
 export function csv(C) {
-  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Douceur", "Corps", "Style", "Arômes", "Mes mots", "Ma note", "Réservée pour", "Provenance", "À racheter", "Coup de cœur", "Distinctions", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire"]];
+  const q = s => { s = String(s ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, L = [["Vin", "Millésime", "Couleur", "Région", "Volume (cl)", "Appellation", "Cépages", "Degré", "Vigneron", "Douceur", "Corps", "Style", "Arômes", "Mes mots", "Ma note", "Réservée pour", "Provenance", "À racheter", "Coup de cœur", "Distinctions", "À boire de", "à", "Prix d'achat", "Valeur", "Prix vu en ligne", "Casier", "Rangée", "Place", "Sortie le", "Motif", "Note", "Occasion", "Avec", "Commentaire", "Catégorie", "Type", "À consommer avant", "Amertume (IBU)"]];
   const N = { R: "Rouge", B: "Blanc", P: "Rosé", S: "Bulles", D: "Doux", O: "Orange" };
   for (const b of C.toutes()) {
     const w = C.vin(b.w), [c, x, y] = b.k.split(":"), r = !b.s && C.casier(c), s = b.s || {};
-    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, b.xr && !b.xr.n ? [b.xr.o, b.xr.d, b.xr.t].filter(Boolean).join(", ") : "", provenance(w), w.rp ? "oui" : "", w.rc ? "oui" : "", (w.or || []).map(p => p.d + ", " + p.s).join(" ; "), w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c]);
+    L.push([w.n, w.y || "", N[w.c] || "", w.r, w.cl, w.tk?.app, w.tk?.cep && w.te ? w.tk.cep + " (estimation)" : w.tk?.cep, w.tk?.deg, w.vg?.nom, ...(P => [P.d, P.p, P.m.join(", "), P.a.join("; ")])(profil(w)), w.ta?.join(", "), w.no, b.xr && !b.xr.n ? [b.xr.o, b.xr.d, b.xr.t].filter(Boolean).join(", ") : "", provenance(w), w.rp ? "oui" : "", w.rc ? "oui" : "", (w.or || []).map(p => p.d + ", " + p.s).join(" ; "), w.tw ? w.tw[0] + " ans" : approx(w) ? "" : w.f || "", w.tw ? w.tw[1] + " ans" : approx(w) ? "" : w.t || "", w.b || "", valeur(w) || "", prixEnLigne(w)?.v || "", r ? r.n : "", r && !r.zone ? +y + 1 : "", r && !r.zone ? +x + 1 : "", s.d ? new Date(s.d).toLocaleDateString("fr-FR") : "", s.w, s.n || "", s.o, s.p, s.c, GENRES[genre(w)], sorte(w)?.l || "", w.zb?.p || "", w.zb?.i || ""]);
   }
   return "\ufeff" + L.map(l => l.map(q).join(";")).join("\r\n");
 }
@@ -170,7 +175,7 @@ export function completer(etat, brut) {
   const d = lire({ ...brut, reg: {}, bts: {}, cas: {} }), R = [];
   for (const x of Object.values(d.vins)) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
-    for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
+    for (const k of ["y", "c", "r", "b"]) if (x[k] && !(k === "y" && w.tz) && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
     if (x.ph && x.ph !== w.ph && (!w.ph || w.pw && x.pw && brut.vins[x.id]?.rem)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // jamais à la place d'une photo ; « rem » : meilleure que l'image du web en place
     if (brut.vins[x.id].moi === 1) { // photos prises par lui : elles remplacent une image du web, jamais une photo déjà à lui
       if (x.ph && (!w.ph || w.pw)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: null }); if (x.to && !w.to) Object.assign(n, { to: x.to, tp: x.tp });
@@ -185,7 +190,8 @@ export function completer(etat, brut) {
     const neufs = (x.h || []).filter(p => !(n.h || []).some(q => q.d === p.d && q.s === p.s || q.u && q.u === p.u && q.v === p.v)); if (neufs.length) n.h = [...(n.h || []), ...neufs].sort((a, b) => a.d - b.d);
     if (!n.fs.length) n.fs = x.fs;
     if (x.px?.u && !(w.px?.v && w.px.d >= x.px.d)) Object.assign(n, { px: nouveauPrix(w, x.px), pd: Math.max(w.pd || 0, x.px.d) }); // prix en ligne : à part, jamais devant un prix noté
-    if (x.t && !["moi", "web", "dos"].includes(w.fe) && (!w.t || x.fe === "web")) Object.assign(n, { f: x.f, t: x.t, fe: x.fe, fx: x.fx, fs: x.fs });
+    // L'étiquette l'emporte sur une page, une page sur une estimation. Sa période à lui ne change jamais.
+    if (x.t && !(x.fe === "dos" ? ["moi", "dos"] : ["moi", "web", "dos"]).includes(w.fe) && (!w.t || ["web", "dos"].includes(x.fe))) Object.assign(n, { f: x.f, t: x.t, fe: x.fe, fx: x.fx, fs: x.fs });
     if (JSON.stringify(n) !== JSON.stringify(w)) R.push(["vins", n]);
   }
   return R;

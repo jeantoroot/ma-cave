@@ -62,7 +62,7 @@ test("une meilleure image du web remplace l'ancienne, jamais une photo à soi", 
 });
 test("tournée des photos : ordre des casiers, sans les vins déjà photographiés", async () => {
   const { tournee } = await import("../js/photos.js"), V = [{ id: "a", n: "A" }, { id: "b", n: "B", ph: "x", pw: { u: 1 } }, { id: "c", n: "C", ph: "x" }, { id: "d", n: "D" }];
-  const C = { casiers: () => [{ id: "k" }], zones: () => [], vins: () => V, enCave: () => [1], plan: () => ({ "k:3:1": { w: "a" }, "k:1:0": { w: "b" }, "k:0:0": { w: "c" } }) };
+  const C = { casiers: () => [{ id: "k" }], zones: () => [], fiches: () => V, enCave: () => [1], plan: () => ({ "k:3:1": { w: "a" }, "k:1:0": { w: "b" }, "k:0:0": { w: "c" } }) };
   assert.deepEqual(tournee(C).map(x => x.w.id), ["b", "a", "d"]);
 });
 test("photos à lui par fichier : remplacent une image du web, jamais la sienne ; ajouts sans doublon", async () => {
@@ -76,4 +76,8 @@ test("corrections validées : remplacent, vident ce qui tenait à l'ancienne ann
   const E = lire({ app: "ma-cave", v: 1, vins: V, bts: { 1: { id: "1", u: 1, w: "a" }, 2: { id: "2", u: 1, w: "b" } } }), K = { a: { y: 2021, app: "Neuve", deg: "12,5 %" }, b: { y: 0, tz: 1 }, c: { y: 1999 }, zz: { y: 1 } }, r = corrections(E, K);
   assert.deepEqual(Object.keys(r.V), ["a", "b"]); assert.equal(r.V.a.y, 2021); assert.equal(r.V.a.t, 0); assert.equal(r.V.a.px, null); assert.deepEqual(r.V.a.h.map(p => p.v), [7]); assert.equal(r.V.a.tk.app, "Neuve"); assert.equal(r.V.b.t, 2026); assert.equal(r.V.b.tz, 1); assert.equal(r.T.length, 4);
   const F = lire({ app: "ma-cave", v: 1, vins: { ...E.vins, ...r.V }, bts: E.bts }); assert.equal(corrections(F, K).T.length, 0);
+});
+test("import : la période du dos remplace une estimation ou une page, jamais la sienne ; un sans millésime le reste", async () => {
+  const { lire, completer } = await import("../js/donnees.js"), V = (fe, x = {}) => ({ u: 5, n: "A", y: 2015, f: 2020, t: 2024, fe, ...x }), E = lire({ app: "ma-cave", v: 1, vins: { a: V("est"), b: V("web"), c: V("moi"), d: V("est", { y: 0, tz: 1 }) } }), x = { u: 1, n: "A", y: 2015, f: 2030, t: 2035, fe: "dos" };
+  const R = Object.fromEntries(completer(E, { app: "ma-cave", v: 1, vins: { a: x, b: x, c: x, d: { u: 1, n: "A", y: 2021 } } }).map(([, w]) => [w.id, w])); assert.equal(R.a.t, 2035); assert.equal(R.b.t, 2035); assert.ok(!R.c || R.c.t === 2024); assert.ok(!R.d || !R.d.y);
 });

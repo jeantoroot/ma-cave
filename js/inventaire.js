@@ -18,4 +18,4 @@ export function bilan(inv, C) {
   return R;
 }
 /** Le même vin dans tous ses millésimes en cave. */
-export const freres = (C, w) => C.vins().filter(x => norm(x.n) === norm(w.n));
+export const freres = (C, w) => C.fiches().filter(x => norm(x.n) === norm(w.n));

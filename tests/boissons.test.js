@@ -1,0 +1,20 @@
+import { test } from "node:test"; import assert from "node:assert/strict";
+import { boissonSure, devine, limite, amertume, reconnue, dateLimite, genre } from "../js/boissons.js"; import { lire, creerCave, csv } from "../js/donnees.js"; import { envies, suggerer } from "../js/rangement.js"; import { lireProduit } from "../js/codes.js"; import { decider } from "../js/serie.js";
+const vins = { v: { id: "v", u: 1, n: "Domaine Fictif", y: 2020, c: "R", f: 2022, t: 2030 }, c: { id: "c", u: 1, n: "Cidre Inventé", c: "B", f: 2020, t: 2021, zb: { g: "a", t: "cidre", p: "2027-02" } }, b: { id: "b", u: 1, n: "Bière Fictive Triple", cl: 33, zb: { g: "b", t: "triple", i: 30 }, tk: { deg: "8" } } }, bts = Object.fromEntries(["v", "c", "b"].map(k => [k + 1, { id: k + 1, u: 1, w: k }]));
+test("trois rayons : les vins restent entre eux", () => {
+  const C = creerCave(lire({ app: "ma-cave", v: 1, vins, bts })); assert.deepEqual(C.vins().map(w => w.id), ["v"]); assert.equal(C.fiches().length, 3); assert.deepEqual(C.fiches("b").map(w => w.id), ["b"]); assert.equal(C.enCave().length, 3);
+  const c = C.vin("c"); assert.equal(c.c, ""); assert.equal(c.t, 0); assert.equal(genre(C.vin("v")), ""); assert.ok(!("zb" in C.vin("v"))); assert.ok(Object.keys(c).indexOf("zb") === 2); assert.ok(csv(C).includes("Autre boisson"));
+});
+test("types et styles devinés d'après les mots écrits", () => {
+  for (const [g, x, t] of [["a", "Cidre fermier brut", "cidre"], ["a", "Hypocras médiéval", "hypocras"], ["a", "Pineau des Charentes, cognac", "mistelle"], ["a", "Eau-de-vie de poire", "liqueur"], ["a", "Moretum", "fruits"], ["a", "Poiré", "poire"], ["a", "Jus sans alcool", "sansalcool"], ["a", "Machin", "autre"], ["b", "Abbaye Triple", "triple"], ["b", "New England IPA", "neipa"], ["b", "Blonde d'abbaye", "blonde"], ["b", "Bière de Noël", "noel"], ["b", "Gueuze", "acide"]]) assert.equal(devine(g, x), t, x);
+  assert.equal(reconnue("vin", "Cidre"), null); assert.equal(boissonSure({ g: "z" }), null); assert.deepEqual(boissonSure({ g: "a", t: "x", p: "2027-13", i: 9 }), { g: "a", t: "autre" }); assert.equal(dateLimite("2027-05-00"), "2027-05"); assert.equal(dateLimite("mai"), "");
+});
+test("date limite, amertume, rangement", () => {
+  const t = new Date(2027, 0, 2).getTime(), L = p => limite({ zb: { g: "b", p } }, t).e; assert.equal(L("2026-12"), "passe"); assert.equal(L("2027-01"), "bientot"); assert.equal(L("2027-01-01"), "passe"); assert.equal(L("2028-01"), "loin"); assert.equal(L(), "");
+  assert.equal(amertume({ zb: { g: "b", t: "ipa" } }).n, 3); assert.equal(amertume({ zb: { g: "b", t: "ipa", i: 10 } }).n, 1); assert.equal(amertume({ zb: { g: "a", t: "cidre" } }), null);
+  assert.deepEqual(envies({ zb: { g: "b", t: "ipa" }, h: [] }), ["autres"]); assert.equal(suggerer({ id: "b", zb: { g: "b", t: "ipa" }, h: [], r: "" }, [{ id: "r", rows: 2, cols: 2, th: ["rouge", "autres"] }], {}).k, "r:0:1");
+});
+test("code-barres d'une bière ou d'un cidre", () => {
+  const P = (n, ...c) => lireProduit({ product: { product_name: n, categories_tags: c } }); assert.deepEqual(P("Brasserie Fictive Triple", "en:beverages", "en:alcoholic-beverages", "en:beers").zb, { g: "b", t: "triple" }); assert.equal(P("Cidre Inventé", "en:alcoholic-beverages", "en:ciders").zb.g, "a"); assert.ok(!P("Château Fictif", "en:alcoholic-beverages", "en:wines").zb); assert.equal(P("Yaourt machin", "en:yogurts").e, "autre");
+});
+test("une bière n'est jamais prise pour un vin du même nom", () => { const E = lire({ app: "ma-cave", v: 1, vins: { v: { id: "v", u: 1, n: "Saint Fictif Blonde" } } }); const V = Object.values(E.vins), l = { n: "Saint Fictif Blonde", y: 0, c: "", tk: {}, vg: {} }; assert.equal(decider(l, [], V, () => 1).w, "v"); assert.equal(decider({ ...l, zb: { g: "b", t: "blonde" } }, [], V, () => 1).w, ""); });
