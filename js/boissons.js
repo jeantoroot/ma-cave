@@ -1,7 +1,7 @@
 // Ce qui n'est pas du vin : boissons voisines (cidre, hypocras…), bières et spiritueux. Mêmes fiches, photos, codes-barres et places
 // que les vins, mais jamais mélangées à leurs compteurs, à l'apogée ni aux accords. w.zb = { g, t, p, i, a, m, ar, cs } :
 // g « a » autre boisson, « b » bière ou « s » spiritueux, t type ou style, p à consommer avant (AAAA-MM ou AAAA-MM-JJ), i amertume en IBU, a âge écrit sur l'étiquette d'un spiritueux, en années,
-// m amertume écrite en mots (1 à 3), ar arômes écrits sur l'étiquette, cs contenance supposée, tant qu'aucune étiquette ne l'a dite, dl photo du dos déjà lue.
+// m amertume écrite en mots (1 à 3), ar arômes écrits sur l'étiquette, cs contenance supposée, tant qu'aucune étiquette ne l'a dite, dl photo du dos déjà lue, tx type « Autre » choisi exprès.
 // Les repères sont des habitudes de service pour le type, écrits ici : ni IA, ni réseau.
 const plat = s => " " + String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe").replace(/[^a-z0-9]+/g, " ").trim() + " ";
 const T = (l, re, srv, garde, acc, x = {}) => ({ l, re, srv, garde, acc, ...x });
@@ -71,7 +71,7 @@ const webSur = x => { const d = Number(x?.d); if (!(d > 0)) return null; return 
 export function boissonSure(z, nom = "") {
   if (z?.g === "a" && z.t === "liqueur") { const t = devine("s", nom); z = { ...z, g: "s", t: t === "autre" ? "liqueur" : t }; }
   if (!z || !Object.hasOwn(SORTES, z.g)) return null; const age = Math.round(Number(z.a)), p = /^20\d\d-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/.test(z.p || "") ? z.p : "", i = Math.round(Number(z.i)), t = Object.hasOwn(SORTES[z.g], z.t) ? z.t : "autre", ar = String(z.ar || "").replace(/\s+/g, " ").trim().slice(0, 120);
-  return { g: z.g, t, ...(p ? { p } : {}), ...(z.g === "b" && i > 0 && i < 200 ? { i } : {}), ...(z.g === "s" && age > 0 && age <= 100 ? { a: age } : {}), ...([1, 2, 3].includes(z.m) ? { m: z.m } : {}), ...(ar ? { ar } : {}), ...(z.cs ? { cs: 1 } : {}), ...(z.dl ? { dl: 1 } : {}), ...(webSur(z.wb) ? { wb: webSur(z.wb) } : {}) };
+  return { g: z.g, t, ...(p ? { p } : {}), ...(z.g === "b" && i > 0 && i < 200 ? { i } : {}), ...(z.g === "s" && age > 0 && age <= 100 ? { a: age } : {}), ...([1, 2, 3].includes(z.m) ? { m: z.m } : {}), ...(ar ? { ar } : {}), ...(z.cs ? { cs: 1 } : {}), ...(z.tx && t === "autre" ? { tx: 1 } : {}), ...(z.dl ? { dl: 1 } : {}), ...(webSur(z.wb) ? { wb: webSur(z.wb) } : {}) };
 }
 /** Date limite : passe, bientot (deux mois) ou loin. j : dernier jour, en millisecondes. */
 export function limite(w, auj = Date.now()) {
