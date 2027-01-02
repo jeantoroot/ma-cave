@@ -2,6 +2,7 @@
 // Tout est gardé sur l'appareil dès l'import. Rien n'est jamais sorti de la cave ici.
 import { op } from "./stockage.js";
 import { norm } from "./donnees.js";
+import { genre } from "./boissons.js";
 import { notees } from "./reconnaitre.js";
 
 // ---------- Ce qui est gardé : l'état léger dans « serie », chaque photo et chaque lecture à part.
@@ -49,6 +50,7 @@ const CUVEES = ["grand cru", "premier cru", "1er cru", "vieilles vignes", "venda
 const plat = s => " " + norm(s).replace(/[^a-z0-9]+/g, " ").trim() + " ", dans = (L, t) => L.filter(m => t.includes(" " + m + " ") || t.includes(" " + m + "s "));
 /** Vrai si l'étiquette et la fiche disent deux choses différentes : couleur, cépage ou cuvée. */
 export function contredit(l, w) {
+  if (genre(l) !== genre(w)) return true;
   if (l.c && w.c && l.c !== w.c) return true;
   const a = plat(l.n), b = plat(w.n), ca = dans(CEPAGES, a).map(x => x.slice(0, 6) === "gewurz" ? "gewurz" : x), cb = dans(CEPAGES, b).map(x => x.slice(0, 6) === "gewurz" ? "gewurz" : x), la = plat(l.n + " " + (l.tk?.app || "") + " " + (l.tk?.cep || "")), fb = plat(w.n + " " + (w.tk?.app || "") + " " + (w.tk?.cep || ""));
   if (ca.length && cb.length ? !ca.some(x => cb.includes(x)) : ca.length ? w.tk?.cep && !ca.some(x => plat(w.tk.cep).includes(" " + x)) : cb.length && l.tk?.cep && !cb.some(x => plat(l.tk.cep).includes(" " + x))) return true;
@@ -68,6 +70,7 @@ const vides = (a, b) => Object.fromEntries(Object.keys({ ...b, ...a }).map(k => 
 /** Remplit ce qui manque avec ce qui est lu sur l'étiquette. Ce qui est déjà noté ne change pas, sauf des cépages seulement estimés. */
 export function completerDevant(w, l, codes = []) {
   const n = { ...w, ean: [...new Set([...(w.ean || []), ...codes])] }; if (!l?.n) return n;
+  if (w.zb) { const { g, t, p, i } = l.zb || {}; if (g === w.zb.g) n.zb = { ...w.zb, t: w.zb.t === "autre" ? t : w.zb.t, p: w.zb.p || p, i: w.zb.i || i }; }
   for (const k of ["c", "r"]) n[k] ||= l[k] || ""; if (!n.y && !n.tz && l.y) n.y = l.y;
   n.tk = vides(w.tk, l.tk); n.vg = vides(w.vg, l.vg); if (w.te && l.tk?.cep) { n.tk.cep = l.tk.cep; n.te = 0; } if (!n.acc?.length) n.acc = l.acc || []; return n;
 }
@@ -80,7 +83,7 @@ export function remettre(w, { av, ap }) { const n = { ...w }; for (const k in ap
 export function compte(S, C) {
   const V = new Map(); for (const x of S.L) if (x.e === "ok" && C.vin(x.w)) V.set(x.w, (V.get(x.w) || 0) + 1);
   const R = { vues: [...V.values()].reduce((a, b) => a + b, 0), total: C.enCave().length, manque: [], plus: [], doutes: S.L.filter(x => x.e === "doute"), attente: S.L.filter(x => x.e === "att").length, dos: S.L.filter(x => x.e === "ok" && x.d).length };
-  for (const w of C.vins()) { const m = C.enCave(w.id).length - (V.get(w.id) || 0); if (m > 0) R.manque.push({ w, n: m }); }
+  for (const w of C.fiches()) { const m = C.enCave(w.id).length - (V.get(w.id) || 0); if (m > 0) R.manque.push({ w, n: m }); }
   for (const [id, v] of V) { const n = v - C.enCave(id).length; if (n > 0) R.plus.push({ w: C.vin(id), n }); } return R;
 }
 

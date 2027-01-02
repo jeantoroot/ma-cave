@@ -32,7 +32,7 @@ test("compléter remplit les vides, et revenir en arrière ne touche pas au rest
   const e = ecart(w, n); assert.deepEqual(remettre({ ...n, no: "note écrite après" }, e), { ...w, no: "note écrite après" });
 });
 test("bilan : chaque bouteille photographiée compte pour une", () => {
-  const B = [{ w: "a" }, { w: "a" }, { w: "b" }], C = { vin: id => V.find(w => w.id === id), vins: () => [V[0], V[1]], enCave: id => B.filter(b => !id || b.w === id) }, x = w => ({ e: "ok", w });
+  const B = [{ w: "a" }, { w: "a" }, { w: "b" }], C = { vin: id => V.find(w => w.id === id), fiches: () => [V[0], V[1]], enCave: id => B.filter(b => !id || b.w === id) }, x = w => ({ e: "ok", w });
   const r = compte({ L: [x("a"), x("b"), x("b"), { e: "doute" }, { e: "att" }] }, C); assert.equal(r.vues, 3); assert.equal(r.total, 3); assert.deepEqual(r.manque.map(m => [m.w.id, m.n]), [["a", 1]]); assert.deepEqual(r.plus.map(m => [m.w.id, m.n]), [["b", 1]]); assert.equal(r.attente, 1); assert.equal(r.doutes.length, 1);
 });
 test("lumière : une ombre douce est débouchée, un aplat sombre reste sombre, rien n'est brûlé", async () => {

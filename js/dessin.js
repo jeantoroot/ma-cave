@@ -1,7 +1,10 @@
 // Tout ce qui est dessiné : icônes, bouteilles, casiers.
+import { sorte } from "./boissons.js";
 import { norm } from "./donnees.js";
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";");
 export const COUL = { R: ["Rouge", "#a3174a"], B: ["Blanc", "#ecd766"], P: ["Rosé", "#f39ab0"], S: ["Bulles", "#d9b64a"], D: ["Doux ou muté", "#c9761f"], O: ["Orange", "#e59236"], "": ["Couleur à préciser", "#a89aa0"] };
+/** Couleur de la capsule : celle du vin, ou celle du type de boisson. */
+export const teinte = w => w.zb ? sorte(w).k : COUL[w.c][1];
 export const ic = (d, x = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${x}>${d}</svg>`;
 export const I = {
   coeur: '<path d="M12 20.2C5.6 15.9 3.2 12.7 3.2 9.2A4.6 4.6 0 0 1 12 7.4a4.6 4.6 0 0 1 8.8 1.8c0 3.5-2.4 6.7-8.8 11z"/>', medaille: '<circle cx="12" cy="15" r="5.5"/><path d="M9 10L6 3h4l2 5 2-5h4l-3 7M12 12.8v4.4"/>',
@@ -29,11 +32,13 @@ export const FORMES = {
   champenoise: ["M42 4h16q3 0 3 4v6q0 3-2 4v44c0 28 25 34 25 72v98q0 10-10 10H26q-10 0-10-10v-98c0-38 25-44 25-72V18q-2-1-2-4V8q0-4 3-4z", 16, 68],
   provencale: ["M41 6h18v58c0 20 22 28 22 54 0 20-5 30-5 52 0 20 4 38 4 60q0 12-9 12H29q-9 0-9-12c0-22 4-40 4-60 0-22-5-32-5-52 0-26 22-34 22-54z", 23, 54],
   porto: ["M39 6h22v24c0 6 4 8 4 18s-4 12-4 20c0 12 20 10 20 26v138q0 10-9 10H28q-9 0-9-10V94c0-16 20-14 20-26 0-8-4-10-4-20s4-12 4-18z", 19, 62],
+  biere: ["M42 24h16v50c0 26 20 30 20 54v104q0 8-8 8H30q-8 0-8-8V128c0-24 20-28 20-54z", 22, 56],
   clavelin: ["M40 6h20v56c0 8 24 6 24 22v150q0 8-8 8H24q-8 0-8-8V84c0-16 24-14 24-22z", 16, 68]
 };
 /** Forme habituelle d'un vin, d'après son type, son appellation, sa région puis son cépage. Un repère pour l'œil, pas la vraie bouteille. */
 export function forme(w) {
   const n = " " + norm([w.n, w.tk?.app, w.r].join(" ")).replace(/[^a-z0-9]+/g, " ") + " ", c = norm(w.tk?.cep || w.dos?.cep || "").split(/,|;| et /)[0], a = x => new RegExp(` (?:${x})`).test(n);
+  if (w.zb) return sorte(w).f || (w.zb.g === "b" ? "biere" : "bordelaise");
   if (w.c === "S") return "champenoise";
   if (a("vin jaune|chateau chalon")) return "clavelin";
   if (a("porto |maury|banyuls|rivesaltes|madere|madeira|xeres|jerez|sherry|marsala|mas amiel vintage") && "D".includes(w.c || "-")) return "porto";
@@ -48,7 +53,7 @@ export function forme(w) {
 
 export function bouteille(w, mini, vb = "10 0 80 246") {
   const f = forme(w), [d, ex, el] = FORMES[f], bulles = f === "champenoise";
-  const verre = { B: "#b9bd62", P: "#ee93aa", O: "#d98636", D: "#4d2412" }[w.c] || "#26382b", cap = COUL[w.c][1], id = "b" + w.id + (mini ? "m" : ""), h = bulles ? 66 : f === "porto" ? 30 : 44;
+  const verre = w.zb ? w.zb.g === "b" ? "#5a3216" : "#3b4a2c" : { B: "#b9bd62", P: "#ee93aa", O: "#d98636", D: "#4d2412" }[w.c] || "#26382b", cap = teinte(w), id = "b" + w.id + (mini ? "m" : ""), h = f === "biere" ? 34 : bulles ? 66 : f === "porto" ? 30 : 44;
   const lignes = [""];
   if (!w.ph && !mini) for (const x of w.n.replace(/ [–-] /g, " ").replace(/(\S{6,}-)(?=\S{5})/g, "$1 ").split(" ")) { const l = lignes.length - 1; if ((lignes[l] + " " + x).trim().length > 12 && lignes[l]) lignes.push(x); else lignes[l] = (lignes[l] + " " + x).trim(); }
   const t = lignes.slice(0, 4);
@@ -65,8 +70,8 @@ export function casier(r, u, o, grand) {
   for (let y = 0; y < r.rows; y++) for (let x = 0; x < r.cols; x++) {
     const k = `${r.id}:${x}:${y}`, b = o.plan[k], w = b && o.vin(b.w), cx = (x + .5) * u, cy = (y + .5) * u; let g;
     if (w) {
-      const verre = { B: "#8f9550", P: "#c96a84", O: "#a8622a" }[w.c] || "#33493a";
-      g = `<g${o.allume(w) ? "" : ' class="dim"'}><circle cx="${cx}" cy="${cy}" r="${u * .41}" fill="${verre}"/><path d="M${cx - u * .3} ${cy - u * .12}A${u * .33} ${u * .33} 0 0 1 ${cx} ${cy - u * .33}" stroke="#fff" stroke-opacity=".5" stroke-width="${u * .05}" fill="none" stroke-linecap="round"/><circle cx="${cx + u * .02}" cy="${cy + u * .04}" r="${u * .26}" fill="#000" opacity=".35"/><circle cx="${cx}" cy="${cy}" r="${u * .24}" fill="${COUL[w.c][1]}"/><circle cx="${cx - u * .03}" cy="${cy - u * .03}" r="${u * .18}" fill="#fff" opacity=".16"/>${grand && w.y ? `<text x="${cx}" y="${cy + 4.8}" text-anchor="middle" font-family="Figtree,sans-serif" font-size="${Math.min(13.5, u * .27)}" font-weight="700" fill="${"BSPO".includes(w.c || "-") ? "#2a0a18" : "#fff"}">${String(w.y).slice(2)}</text>` : ""}</g>`;
+      const verre = w.zb?.g === "b" ? "#6b3d1c" : { B: "#8f9550", P: "#c96a84", O: "#a8622a" }[w.c] || "#33493a";
+      g = `<g${o.allume(w) ? "" : ' class="dim"'}><circle cx="${cx}" cy="${cy}" r="${u * .41}" fill="${verre}"/><path d="M${cx - u * .3} ${cy - u * .12}A${u * .33} ${u * .33} 0 0 1 ${cx} ${cy - u * .33}" stroke="#fff" stroke-opacity=".5" stroke-width="${u * .05}" fill="none" stroke-linecap="round"/><circle cx="${cx + u * .02}" cy="${cy + u * .04}" r="${u * .26}" fill="#000" opacity=".35"/><circle cx="${cx}" cy="${cy}" r="${u * .24}" fill="${teinte(w)}"/><circle cx="${cx - u * .03}" cy="${cy - u * .03}" r="${u * .18}" fill="#fff" opacity=".16"/>${grand && w.y ? `<text x="${cx}" y="${cy + 4.8}" text-anchor="middle" font-family="Figtree,sans-serif" font-size="${Math.min(13.5, u * .27)}" font-weight="700" fill="${"BSPO".includes(w.c || "-") ? "#2a0a18" : "#fff"}">${String(w.y).slice(2)}</text>` : ""}</g>`;
     } else g = `<circle cx="${cx}" cy="${cy}" r="${u * .36}" fill="#fff" opacity="${o.porte && grand ? .28 : .07}"/>` + (o.porte && grand ? `<path d="M${cx - u * .12} ${cy}h${u * .24}M${cx} ${cy - u * .12}v${u * .24}" stroke="#dcea5a" stroke-width="3" stroke-linecap="round"/>` : "");
     if (o.ring === k) g += `<circle class="ring" cx="${cx}" cy="${cy}" r="${u * .45}" fill="none" stroke="#dcea5a" stroke-width="${u * .08}"/>`;
     s.push(grand ? `<g data-a="place" data-k="${k}" role="button" tabindex="0" aria-label="${w ? esc(w.n + " " + (w.y || "")) : "Place libre"}, rangée ${y + 1}, place ${x + 1}"><rect x="${x * u}" y="${y * u}" width="${u}" height="${u}" fill="transparent"/>${g}</g>` : g);

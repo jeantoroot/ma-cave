@@ -1,10 +1,12 @@
 // Où ranger une bouteille : par urgence, par valeur, puis par famille. Ce sont des propositions, jamais des obligations.
 import { valeur, stade, norm } from "./donnees.js";
+import { genre, limite } from "./boissons.js";
 
-export const THEMES = { vite: "À boire vite", fete: "Jours de fête", garde: "Garde et belles bouteilles", rouge: "Rouges", clair: "Blancs, rosés et doux", bulles: "Bulles" };
+export const THEMES = { vite: "À boire vite", fete: "Jours de fête", garde: "Garde et belles bouteilles", rouge: "Rouges", clair: "Blancs, rosés et doux", bulles: "Bulles", autres: "Autres boissons et bières" };
 
 /** Thèmes qui conviennent à un vin, du meilleur au moins bon. */
 export function envies(w, an = new Date().getFullYear()) {
+  if (genre(w)) return ["passe", "bientot"].includes(limite(w).e) ? ["vite", "autres"] : ["autres"];
   const v = valeur(w), s = stade(w, an), famille = w.c === "S" ? "bulles" : w.c === "R" ? "rouge" : w.c ? "clair" : "";
   if (s === "past") return ["vite", famille];
   if (v >= 25) return s === "ok" && w.t <= an + 4 ? ["fete", "garde"] : ["garde", "fete"];
