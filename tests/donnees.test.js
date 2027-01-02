@@ -81,3 +81,9 @@ test("import : la période du dos remplace une estimation ou une page, jamais la
   const { lire, completer } = await import("../js/donnees.js"), V = (fe, x = {}) => ({ u: 5, n: "A", y: 2015, f: 2020, t: 2024, fe, ...x }), E = lire({ app: "ma-cave", v: 1, vins: { a: V("est"), b: V("web"), c: V("moi"), d: V("est", { y: 0, tz: 1 }) } }), x = { u: 1, n: "A", y: 2015, f: 2030, t: 2035, fe: "dos" };
   const R = Object.fromEntries(completer(E, { app: "ma-cave", v: 1, vins: { a: x, b: x, c: x, d: { u: 1, n: "A", y: 2021 } } }).map(([, w]) => [w.id, w])); assert.equal(R.a.t, 2035); assert.equal(R.b.t, 2035); assert.ok(!R.c || R.c.t === 2024); assert.ok(!R.d || !R.d.y);
 });
+test("millésime changé à la main : ce qui venait de l'ancienne année s'en va, ce qu'il a noté reste", async () => {
+  const { autreMillesime } = await import("../js/donnees.js"), u = "https://x.fr/", w = { id: "a", y: 2018, f: 2020, t: 2024, fe: "web", fs: [{ t: "x", u }], oa: { y: 2018, s: "Guide", u, t: "Bien." }, px: { v: 9, d: 5, s: "x", u }, pd: 5, od: 5, or: [{ d: "Or", s: "Concours", u }, { d: "Argent", s: "Photo", im: 1 }], h: [{ d: 1, v: 7, s: "achat" }, { d: 2, v: 9, s: "x", u }] };
+  const n = autreMillesime(w, { ...w, y: 2019 }); assert.deepEqual([n.y, n.f, n.t, n.fe, n.oa, n.px, n.pd, n.od, n.fs.length], [2019, 0, 0, "", null, null, 0, 0, 0]); assert.deepEqual([n.or.map(p => p.d), n.h.map(p => p.v)], [["Argent"], [7]]);
+  const m = autreMillesime(w, { ...w, y: 2019, fe: "moi", f: 2025, t: 2030, po: { f: 2020, t: 2024, e: "web" } }); assert.deepEqual([m.f, m.t, m.fe, m.po], [2025, 2030, "moi", null]);
+  const o = { ...w, n: "Autre nom" }; assert.equal(autreMillesime(w, o), o); const s = { ...w, y: 0, tz: 1 }; assert.equal(autreMillesime({ ...w, y: 0 }, s), s); const b = { ...w, zb: { g: "b" }, y: 2019 }; assert.equal(autreMillesime(w, b), b);
+});
