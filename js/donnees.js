@@ -172,6 +172,10 @@ export function completer(etat, brut) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
     for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
     if (x.ph && x.ph !== w.ph && (!w.ph || w.pw && x.pw && brut.vins[x.id]?.rem)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // jamais à la place d'une photo ; « rem » : meilleure que l'image du web en place
+    if (brut.vins[x.id].moi === 1) { // photos prises par lui : elles remplacent une image du web, jamais une photo déjà à lui
+      if (x.ph && (!w.ph || w.pw)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: null }); if (x.to && !w.to) Object.assign(n, { to: x.to, tp: x.tp });
+      n.ean = [...new Set([...w.ean, ...x.ean])]; if (x.qr && !w.qr) n.qr = x.qr;
+    }
     if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => p.u ? q.u === p.u : q.d === p.d && q.s === p.s))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
     // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.
     if (x.tk.cep && (!w.tk?.cep || w.te && !x.te)) { n.tk = { ...n.tk, cep: x.tk.cep }; n.te = x.te; }
@@ -185,6 +189,12 @@ export function completer(etat, brut) {
     if (JSON.stringify(n) !== JSON.stringify(w)) R.push(["vins", n]);
   }
   return R;
+}
+
+/** Vins et bouteilles d'un fichier, absents de la cave. Un identifiant déjà connu, même supprimé, est laissé de côté, sauf s'il vient d'un import annulé (permis). */
+export function ajouts(etat, neufs, permis = []) {
+  if (!neufs) return []; const pris = x => x && !(x.del && permis.includes(x.id)), d = lire({ app: "ma-cave", v: 1, reg: {}, cas: {}, vins: neufs.vins || {}, bts: neufs.bts || {} }), V = Object.values(d.vins).filter(w => !w.del && !pris(etat.vins[w.id])), la = id => V.some(w => w.id === id) || etat.vins[id] && !etat.vins[id].del;
+  return [...V.map(w => ["vins", w]), ...Object.values(d.bts).filter(b => !b.del && !b.s && !pris(etat.bts[b.id]) && la(b.w)).map(b => ["bts", { ...b, k: "" }])];
 }
 
 const nu = s => norm(s).replace(/\b(aoc|aop|igp|appellation|controlee|protegee|d'origine)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();

@@ -84,6 +84,23 @@ export function compte(S, C) {
   for (const [id, v] of V) { const n = v - C.enCave(id).length; if (n > 0) R.plus.push({ w: C.vin(id), n }); } return R;
 }
 
+/** Bouteilles reconnues ailleurs, d'après ses photos. Redonner le même lot ne les compte pas deux fois. Renvoie le nombre ajouté. */
+export function recevoir(S, { lot, L }, existe) {
+  const cle = String(lot || "lot").slice(0, 40); let n = 0; if (!Array.isArray(L)) return 0; const avant = S.L.filter(x => !x.im).map(x => x.id);
+  for (const { id, w } of L.slice(0, 2000)) { const i = cle + ":" + String(id).slice(0, 60); if (!id || !existe(w) || S.L.some(x => x.id === i) || S.im?.includes(i)) continue; S.L.push({ id: i, a: "", b: [], c: [], e: "ok", C: [], w, d: 0, dv: 1, im: cle }); S.im = [...(S.im || []), i]; n++; }
+  if (n) { S.fini = 0; if (avant.length) S.av = [...new Set([...(S.av || []), ...avant])]; } return n;
+}
+
+/** Ce que vaut un code-barres scanné. t : « un » (un seul vin possible, il en reste à voir), « choix » (plusieurs années, L : celles qui restent),
+    « trop » (toutes déjà vues), « hors » (connu, plus aucune en cave), « rien » (code inconnu). T : toutes les années connues. vins : ceux en cave et ceux déjà bus. */
+export function parScan(code, S, C, vins) {
+  const T = (noms => vins.filter(w => noms.has(norm(w.n))))(new Set(vins.filter(w => w.ean?.includes(code)).map(w => norm(w.n)))).sort((a, b) => (a.y || 0) - (b.y || 0)).map(w => w.id);
+  const K = T.filter(id => C.enCave(id).length), L = K.filter(id => C.enCave(id).length > vues(S, id)); if (!T.length) return { t: "rien", L: [], T };
+  return !K.length ? { t: "hors", L: T, T } : !L.length ? { t: "trop", L: K, T } : K.length === 1 ? { t: "un", L, T } : { t: "choix", L, T };
+}
+/** Combien de bouteilles de ce vin ont déjà été comptées. */
+export const vues = (S, id) => S ? S.L.filter(x => x.e === "ok" && x.w === id).length : 0;
+
 // ---------- Dossier du téléphone où copier les photos
 export const garderDossier = d => op("readwrite", s => s.put(d, "dossier"));
 export const lireDossier = () => op("readonly", s => s.get("dossier"));

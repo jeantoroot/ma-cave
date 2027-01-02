@@ -65,3 +65,9 @@ test("tournée des photos : ordre des casiers, sans les vins déjà photographi�
   const C = { casiers: () => [{ id: "k" }], zones: () => [], vins: () => V, enCave: () => [1], plan: () => ({ "k:3:1": { w: "a" }, "k:1:0": { w: "b" }, "k:0:0": { w: "c" } }) };
   assert.deepEqual(tournee(C).map(x => x.w.id), ["b", "a", "d"]);
 });
+test("photos à lui par fichier : remplacent une image du web, jamais la sienne ; ajouts sans doublon", async () => {
+  const { lire, completer, ajouts } = await import("../js/donnees.js"), im = k => "data:image/jpeg;base64," + k.repeat(40), V = { a: { id: "a", u: 5, n: "A", ph: im("A"), pw: { u: "https://a.fr/", s: "a.fr" }, ean: ["3760000000000"] }, b: { id: "b", u: 5, n: "B", ph: im("B"), to: im("C") }, s: { id: "s", u: 9, del: 1 } }, E = lire({ app: "ma-cave", v: 1, vins: V });
+  const x = { u: 1, moi: 1, ph: im("N"), pf: 1, to: im("D"), ean: ["3770000000004"] }, f = { app: "ma-cave", v: 1, complement: 1, vins: { a: { id: "a", n: "A", ...x }, b: { id: "b", n: "B", ...x } } }, R = Object.fromEntries(completer(E, f).map(([, w]) => [w.id, w]));
+  assert.ok(E.vins.a.pw); assert.equal(R.a.ph, im("N")); assert.ok(!R.a.pw); assert.equal(R.a.to, im("D")); assert.equal(R.a.ean.length, 2); assert.equal(R.b.ph, im("B")); assert.equal(R.b.to, im("C")); assert.equal(completer({ ...E, vins: { ...E.vins, ...R } }, f).length, 0);
+  const A = ajouts(E, { vins: { a: { id: "a", u: 1, n: "A" }, s: { id: "s", u: 1, n: "S" }, n: { id: "n", u: 1, n: "N" } }, bts: { n1: { id: "n1", u: 1, w: "n" }, s1: { id: "s1", u: 1, w: "s" }, a1: { id: "a1", u: 1, w: "a" } } }); assert.deepEqual(A.map(([t, o]) => t + o.id), ["vinsn", "btsn1", "btsa1"]);
+});

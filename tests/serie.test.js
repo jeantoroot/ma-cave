@@ -39,3 +39,12 @@ test("lumière : une ombre douce est débouchée, un aplat sombre reste sombre, 
   const { eclairer } = await import("../js/photo.js"), W = 200, H = 200, image = f => { const d = new Uint8ClampedArray(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = f(x, y), p = (y * W + x) * 4; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255; } const D = { data: d, width: W, height: H }; eclairer(D); return (x, y) => d[(y * W + x) * 4]; };
   const ombre = image(x => 90 + 130 * x / W); assert.ok(ombre(10, 100) > 135, "ombre " + ombre(10, 100)); const aplat = image((x, y) => y < 100 ? 225 : 30); assert.ok(aplat(100, 160) < 45); assert.ok(aplat(100, 40) < 252); const blanc = image(() => 250); assert.ok(blanc(100, 100) < 256 && blanc(100, 100) > 220);
 });
+test("code-barres seul : compté, choix d'année, scan en trop, inconnu", async () => {
+  const { parScan } = await import("../js/serie.js"), c = "3760000000000", W = [vin("c", "Château Inventé", 2016, "R", { ean: [c] }), vin("d", "Château Inventé", 2018, "R"), vin("a", "Domaine Exemple", 2022, "B", { ean: ["1"] }), vin("z", "Fini", 2010, "R", { ean: ["2"] })], n = { c: 1, d: 1, a: 2 };
+  const C = { enCave: id => Array(n[id] || 0).fill(0) }, S = (...L) => ({ L: L.map(w => ({ e: "ok", w })) }), f = (k, ...L) => { const r = parScan(k, S(...L), C, W); return r.t + ":" + r.L; };
+  assert.equal(f("1"), "un:a"); assert.equal(f("1", "a"), "un:a"); assert.equal(f("1", "a", "a"), "trop:a"); assert.equal(f(c), "choix:c,d"); assert.equal(f(c, "c"), "choix:d"); assert.equal(f(c, "c", "d"), "trop:c,d"); assert.equal(f("2"), "hors:z"); assert.equal(f("9"), "rien:"); assert.equal(parScan(c, null, C, W).t, "choix");
+});
+test("inventaire reçu par fichier : pas deux fois, et ce qui était déjà compté est signalé", async () => {
+  const { recevoir } = await import("../js/serie.js"), S = { L: [{ id: "z", e: "ok", w: "a" }] }, f = { lot: "photos", L: [{ id: "1", w: "a", d: 1 }, { id: "2", w: "b" }, { id: "3", w: "inconnu" }] }, la = w => w !== "inconnu";
+  assert.equal(recevoir(S, f, la), 2); assert.deepEqual(S.av, ["z"]); S.L = S.L.filter(x => x.w !== "b"); assert.equal(recevoir(S, f, la), 0); assert.equal(S.L.length, 2);
+});

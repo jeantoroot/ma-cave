@@ -1,7 +1,7 @@
-import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches } from "./donnees.js";
+import { prixEnLigne, creerCave, lire, ecrire, csv, uid, vide, valeur, prixAncien, nouveauPrix, motsConnus, approx, norm, cleVin, heriter, fusionner, avecGout, completer as completerFiches, ajouts } from "./donnees.js";
 import { FAMILLES } from "./accords.js";
 import { lireLocal, ecrireLocal, reglages as R, garderReglages } from "./stockage.js";
-import { ic, I, codeBarres } from "./dessin.js";
+import { ic, I, codeBarres, esc } from "./dessin.js";
 import { ecrans, pl, VERSION, PLATS, aCompleter } from "./ecrans.js";
 import * as drive from "./drive.js";
 import { aNoter, proposer, maPeriode, reprendre } from "./apres.js";
@@ -257,7 +257,7 @@ function boutonsCamera() {
 /** Ouvre l'appareil photo. vu(code) est appelé pour chaque code lu deux fois de suite ; le lecteur se ferme si vu() renvoie vrai.
     photo(p), facultatif, reçoit l'image quand on touche le déclencheur : code-barres et étiquette sur le même écran. */
 async function lecteur(vu, photo, message = "Place le code-barres dans le cadre.") {
-  const d = $("#lecteur"), v = $("#lvid"); if (flux || d.open || ouvre) return; ouvre = true; const n = ++seance, fini = () => n !== seance; $("#lmsg").textContent = "J'ouvre l'appareil photo…"; preparerSon(); $("#lson").setAttribute("aria-pressed", R.son !== 0); for (const i of ["lok", "linfo", "lobj", "lzoom", "llampe", "lphoto", "lgal", "lapp", "lvif", "lserie"]) $("#" + i).hidden = true; d.showModal();
+  const d = $("#lecteur"), v = $("#lvid"); if (flux || d.open || ouvre) return; ouvre = true; const n = ++seance, fini = () => n !== seance; $("#lmsg").textContent = "J'ouvre l'appareil photo…"; preparerSon(); $("#lson").setAttribute("aria-pressed", R.son !== 0); for (const i of ["lok", "linfo", "lobj", "lzoom", "llampe", "lphoto", "lgal", "lapp", "lvif", "lserie", "lscan"]) $("#" + i).hidden = true; d.showModal();
   try {
     let net; try { net = await filmer(R.objectif); } catch (e) { if (!R.objectif || e.name === "NotAllowedError") throw e; garderReglages({ objectif: "" }); net = await filmer(); }
     objectifs = await arrieres();
@@ -270,7 +270,7 @@ async function lecteur(vu, photo, message = "Place le code-barres dans le cadre.
   } catch (e) { flux?.getTracks().forEach(t => t.stop()); flux = null; if (fini()) return; fermerLecteur(); E.sansCam = e.name || 1; if (route()[0] === "ajout") return dessiner(); return dit(e.name === "NotFoundError" ? "Aucun appareil photo trouvé sur cet appareil." : "L'appli n'a pas accès à l'appareil photo. Autorise-le dans le navigateur."); } finally { ouvre = false; }
   if (fini()) { flux?.getTracks().forEach(t => t.stop()); flux = null; return; } prendre = photo || null; $("#lphoto").hidden = !photo; $("#lgal").hidden = !photo || !!photo.suite; if (photo?.suite) vifPeindre(); $("#lapp").hidden = !photo || !matchMedia("(pointer:coarse)").matches; boutonsCamera(); const m = capacites().focusMode;
   if (!photo?.suite) $("#lmsg").textContent = message + (m?.includes("single-shot") ? " Si c'est flou, touche l'image." : photo && !m?.includes("continuous") && !$("#lapp").hidden ? " Si c'est flou, ouvre plutôt l'appareil photo du téléphone." : ""); let avant = "";
-  while (!fini() && d.open) { const [c] = v.videoWidth ? await codes(v) : []; if (fini()) return; if (c && c === avant) { if (!photo?.suite) { navigator.vibrate?.(60); bip("code"); } avant = ""; if (await vu(c)) { if (!fini()) fermerLecteur(); return; } await attendre(1200); } else avant = c || ""; await attendre(120); }
+  while (!fini() && d.open) { const [c] = v.videoWidth ? await codes(v) : []; if (fini()) return; photo?.voit?.(c); if (c && c === avant) { if (!photo?.suite) { navigator.vibrate?.(60); bip("code"); } avant = ""; if (await vu(c)) { if (!fini()) fermerLecteur(); return; } await attendre(1200); } else avant = c || ""; await attendre(120); }
 }
 function fermerLecteur() { seance++; flux?.getTracks().forEach(t => t.stop()); flux = prendre = null; $("#lvid").srcObject = null; if ($("#lecteur").open) $("#lecteur").close(); }
 /** Toucher l'image : mise au point à cet endroit, puis retour à la mise au point continue. */
@@ -511,7 +511,7 @@ async function serieLire() {
   try {
     for (;;) {
       if (E.serie !== S || !navigator.onLine || document.hidden) break; const x = S.L.find(x => x.e === "att") || S.L.find(x => x.e === "doute" && x.b.length && !x.dv) || S.L.find(x => x.e === "ok" && x.d); if (!x) break; w ||= await veille(); const fait = x.e === "ok";
-      try { if (x.e === "att") await serieDevant(x); else if (x.e === "doute") await serieParDos(x); else await serieDos(x); if (!fait && x.e === "ok" && E.vif?.ids.includes(x.id) && $("#lecteur").open) bip("vin"); if (R.serieErr) garderReglages({ serieErr: "" }); }
+      try { if (x.e === "att") await serieDevant(x); else if (x.e === "doute") await serieParDos(x); else await serieDos(x); if (!fait && x.e === "ok" && (prendre?.scan ? E.scan : E.vif)?.ids.includes(x.id) && $("#lecteur").open) bip("vin"); if (R.serieErr) garderReglages({ serieErr: "" }); }
       catch (e) { garderReglages({ serieErr: `${new Date().toLocaleTimeString("fr-FR")} ${e.detail || e.message}`.slice(0, 600) }); const m = pause(e); if (m !== undefined) { garderReglages({ photosApres: m ? Date.now() + m * 6e4 : 0, photosPq: e.message }); break; } x.r = (x.r || 0) + 1; if (x.r >= 3) { x.r = 0; if (x.e === "att") { x.e = "doute"; x.C = []; } else if (x.e === "doute") x.dv = 1; else { x.d = 0; await serieMenage(x); } } }
       await garderSerie(); serieVue(); await attendre(1200);
     }
@@ -560,6 +560,7 @@ let vifFile = Promise.resolve();
 const vifEnFile = f => vifFile = vifFile.then(f).catch(e => { console.warn("vif", e?.name, e?.message); E.vif && (E.vif.p = "Cette photo n'a pas pu être gardée. Il manque peut-être de la place dans ton téléphone."); vifPeindre(); });
 /** Ce que dit le lecteur : quoi photographier, et ce que l'appli a déjà compris. */
 function vifPeindre() {
+  if (prendre?.scan) return scanPeindre();
   const F = E.vif; if (!F || !$("#lecteur").open || !prendre?.suite) return; const S = E.serie, L = S ? S.L.filter(x => F.ids.includes(x.id)) : [], lus = L.filter(x => x.lu), x = lus.at(-1), w = x?.e === "ok" && C.vin(x.w), at = L.filter(x => x.e === "att").length, dt = L.filter(x => x.e === "doute").length;
   $("#lmsg").textContent = `Bouteille ${F.n} : ${F.e === "a" ? "l'étiquette de devant" : F.h.at(-1)?.k === "e" ? "une autre vue" : "l'étiquette du dos"}.`; $("#lserie").hidden = false; $("#lseul").hidden = F.e !== "b"; $("#lencore").hidden = F.e === "b" || !F.h.length; $("#lrefaire").hidden = !F.h.length; const v = $("#lvif"); v.hidden = !F.p && !L.length && !F.c; v.textContent = "";
   if (x && E.minis[x.a]) { const i = document.createElement("img"); i.src = E.minis[x.a]; i.alt = ""; v.append(i); } else v.append(document.createElement("span"));
@@ -567,6 +568,10 @@ function vifPeindre() {
 }
 async function vifPhoto(image, brute) {
   const F = E.vif, k = F.e, id = k === "a" ? uid() : F.id, t = Date.now(), c = F.c; F.c = F.p = ""; F.h.push({ k, id }); if (k === "a") { F.id = id; F.e = "b"; F.ids.push(id); } else { F.e = "a"; F.n++; } navigator.vibrate?.(40); vifPeindre();
+  return vifRanger(image, brute, id, k, t, c);
+}
+/** Garde la photo d'une bouteille de l'inventaire, puis lance la lecture. */
+function vifRanger(image, brute, id, k, t, c) {
   return vifEnFile(async () => {
     let p = image; if (brute) try { p = await charger(brute); } catch { } if (R.galerie) await galerieGarder(brute || new Blob([Uint8Array.from(atob(image.src.split(",")[1]), c => c.charCodeAt(0))], { type: "image/jpeg" }), t, k);
     const S = E.serie ||= serie.neuve(), y = await serieStocker(p); let x = S.L.find(x => x.id === id);
@@ -579,7 +584,7 @@ function vifRefaire() {
   const F = E.vif, h = F?.h.pop(); if (!h) return; if (h.k === "e") { F.n++; F.e = "a"; return vifPeindre(); } if (h.k !== "a") F.n--; F.e = h.k === "s" ? "b" : h.k; F.p = ""; if (h.k === "a") F.ids = F.ids.filter(i => i !== h.id); else F.id = h.id; vifPeindre(); if (h.k === "s") return;
   vifEnFile(async () => {
     const S = E.serie, x = S?.L.find(x => x.id === h.id); if (!x) return; if (h.k === "b") { const p = x.b.pop(); if (!x.b.length) x.d = 0; await serie.oter(["p" + p, "m" + p]); }
-    else { if (x.e === "ok") await serieDefaire(x); S.L.splice(S.L.indexOf(x), 1); await serieMenage({ ...x, e: "" }); } await garderSerie(); serieVue();
+    else await serieRetirer(x); await garderSerie(); serieVue();
   });
 }
 function seriePrendre(suite) {
@@ -592,7 +597,56 @@ function seriePrendre(suite) {
 /** La fiche redevient comme avant cette photo ; la bouteille est de nouveau à identifier. */
 async function serieDefaire(x) {
   const S = E.serie, w = C.vin(x.w); let n = w; for (const e of (await serie.lireCle("u" + x.id) || []).reverse()) n = serie.remettre(n, e);
-  const seule = x.nv && !S.L.some(y => y !== x && y.w === x.w && y.e === "ok"); if (w) C.poser(seule ? [["vins", { id: w.id, del: 1 }], ...x.nv.map(b => ["bts", { id: b, del: 1 }])] : [["vins", n], ...(x.nv || []).map(b => ["bts", { id: b, del: 1 }])]); await serie.oter(["u" + x.id]); Object.assign(x, { e: "doute", C: x.C.filter(i => i !== x.w), w: "", d: 0, dv: 1, nv: null });
+  const seule = x.nv && !S.L.some(y => y !== x && y.w === x.w && y.e === "ok"); if (w) C.poser(seule ? [["vins", { id: w.id, del: 1 }], ...x.nv.map(b => ["bts", { id: b, del: 1 }])] : [["vins", n], ...(x.nv || x.pb || []).map(b => ["bts", { id: b, del: 1 }])]); await serie.oter(["u" + x.id]); Object.assign(x, { e: "doute", C: x.C.filter(i => i !== x.w), w: "", d: 0, dv: 1, nv: null, pb: null });
+}
+async function serieRetirer(x) { const S = E.serie; if (x.e === "ok") await serieDefaire(x); S.L.splice(S.L.indexOf(x), 1); await serieMenage({ ...x, e: "" }); }
+
+// ---------- Compter au code-barres seul. E.scan : q = la question posée, der = dernier code, vide = images sans code depuis, dx = dernière bouteille comptée.
+const nomAn = w => `${w.n} ${w.y || "sans millésime"}`;
+function serieScanner(suite) {
+  if (!suite || !E.scan) E.scan = { ids: [], q: null, der: "", vide: 0, m: "", dx: "", n: 0 }; E.vif = null;
+  const f = (image, brute) => scanPhoto(image, brute); f.suite = f.scan = 1;
+  // La même bouteille reste souvent devant l'appareil : le même code ne compte de nouveau qu'après avoir quitté l'image.
+  f.voit = c => { const F = E.scan; if (!c) F.vide++; else if (c === F.der && F.vide < 8) F.vide = 0; };
+  lecteur(async c => {
+    const F = E.scan; if (F.q || F.occ || c === F.der && F.vide < 8) return false; F.der = c; F.vide = 0; navigator.vibrate?.(60); bip("code"); const r = serie.parScan(c, E.serie, C, connus());
+    if (r.t === "un") await scanCompter(r.L[0], c); else F.q = { ...r, c, lu: r.t === "rien" && E.serie?.L.some(x => x.e !== "ok" && x.c.includes(c)) }; scanPeindre(); return false;
+  }, f, "").then(() => { dessiner(); vifFile.then(() => { dessiner(); serieLire(); }); });
+}
+/** Une bouteille de plus dans l'inventaire. plus : elle n'était pas dans l'appli, on l'y ajoute. nv : bouteilles d'un vin qui vient d'être créé. */
+async function scanCompter(id, c, { plus, nv } = {}) {
+  const F = E.scan, S = E.serie ||= serie.neuve(), w = C.vin(id), x = { id: uid(), a: "", b: [], c: [c], k: 1, e: "ok", C: serie.parScan(c, S, C, connus()).T.slice(0, 5), w: id, d: 0, dv: 1 }; if (!w) return;
+  if (plus) { const B = bouteilles(id, 1); C.poser(B); x.pb = B.map(b => b[1].id); } if (nv) x.nv = nv; S.fini = 0; S.L.push(x); F.ids.push(x.id); F.dx = x.id; F.n++;
+  if (!w.ean.includes(c)) await serieNoter(x, w, { ...w, ean: [...w.ean, c] });
+  F.q = null; F.vide = 0; const v = serie.vues(S, id), t = C.enCave(id).length; F.m = `Comptée : ${nomAn(w)}${t > 1 ? `, ${v} sur ${t}` : ""}.`; await garderSerie(); serieVue();
+}
+/** L'étiquette quand le code ne suffit pas : inconnu, absent, ou aucune des années proposées. */
+async function scanPhoto(image, brute) {
+  const F = E.scan, q = F.q, id = uid(); if (q?.x) await scanRetirer(q.x); F.q = null; F.vide = 0; F.ids.push(id); F.dx = id; F.n++; F.m = "Étiquette photographiée. Passe à la suivante, je la lis pendant ce temps."; navigator.vibrate?.(40); scanPeindre();
+  return vifRanger(image, brute, id, "a", Date.now(), q?.c || "");
+}
+async function scanRetirer(id) { const F = E.scan, x = E.serie?.L.find(x => x.id === id); if (x) { await serieRetirer(x); await garderSerie(); } F.ids = F.ids.filter(i => i !== id); F.n--; if (F.dx === id) F.dx = ""; }
+/** Une année tapée : celle d'une fiche existante si elle y est, sinon une nouvelle fiche du même vin. */
+async function scanAnnee(y) {
+  const F = E.scan, q = F.q, { T } = serie.parScan(q.c, null, C, connus()), deja = T.map(C.vin).find(w => (w.y || 0) === y), m = C.vin(q.x ? E.serie.L.find(x => x.id === q.x)?.w : q.L[0]) || C.vin(T[0]); if (!m) return;
+  if (q.x) { if (deja?.id === m.id) { F.q = null; return; } await scanRetirer(q.x); delete q.x; }
+  if (deja) { const reste = C.enCave(deja.id).length > serie.vues(E.serie, deja.id); if (reste) return scanCompter(deja.id, q.c); F.q = { t: C.enCave(deja.id).length ? "trop" : "hors", L: [deja.id], T, c: q.c }; return; }
+  const id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...neuf(), n: m.n, c: m.c, r: m.r, cl: m.cl, tk: { ...m.tk, deg: "" }, te: m.te, vg: m.vg, acc: m.acc, y, ean: [q.c], tv: { d: Date.now(), s: "scan" }, id }], ...B]); await scanCompter(id, q.c, { nv: B.map(b => b[1].id) }); ficheAuto(id);
+}
+/** Chaque réponse passe une seule fois, même si le bouton est touché deux fois. */
+async function scanFaire(f) { const F = E.scan; if (!F || F.occ) return; F.occ = 1; try { await f(F); } catch (e) { console.warn("scan", e?.message); F.m = "Ça n'a pas pu être enregistré. Recommence."; } finally { F.occ = 0; F.vide = 0; scanPeindre(); } }
+function scanPeindre() {
+  const F = E.scan, z = $("#lscan"); if (!F || !prendre?.scan || !$("#lecteur").open) return; $("#lvif").hidden = $("#lserie").hidden = true; z.hidden = false;
+  const q = F.q, L = q ? q.L.map(C.vin).filter(Boolean) : [], w = L[0], b = (a, t, go = "", d = "") => `<button class="btn${go}" data-a="${a}" ${d}>${esc(t)}</button>`, passer = (t = "Passer cette bouteille") => b("scanPasser", t), un = L.length === 1, memeNom = L.every(x => x.n === w?.n), an = x => memeNom ? String(x.y || "Sans millésime") : nomAn(x), choix = (a, go) => L.map(x => b(a, an(x), go, `data-id="${x.id}"`)).join(""), dx = E.serie?.L.find(x => x.id === F.dx), lu = dx && !dx.k && (dx.e === "ok" ? `Reconnue : ${nomAn(C.vin(dx.w))}.` : dx.e === "doute" ? "Étiquette lue, à confirmer à la fin." : "");
+  $("#lmsg").textContent = !q ? `Montre le code-barres. ${F.n ? pl(F.n, "bouteille") + " cette fois." : "S'il n'y en a pas, photographie l'étiquette."}` : q.t === "rien" ? "Montre l'étiquette de devant et touche le bouton rond." : "Réponds avant de passer à la suivante.";
+  const H = !q ? `<span>${esc(lu || F.m || "J'attends le premier code-barres.")}</span>${F.dx ? `<div class="ch">${dx?.k ? b("scanAutre", "Autre année") : ""}${b("scanAnnuler", "Annuler")}</div>` : ""}`
+    : q.t === "rien" ? `<b>${q.lu ? "Ce vin attend encore sa fiche." : "Code inconnu."}</b> Photographie son étiquette : je retrouverai sa fiche, ou tu pourras la créer à la fin.<div class="ch">${passer()}</div>`
+    : q.t === "an" ? `<b>${esc(w?.n || "")}</b><br>Quelle année lis-tu sur la bouteille ?<form data-f="scanAn"><input name="y" inputmode="numeric" maxlength="4" placeholder="Vide s'il n'y en a pas" aria-label="Millésime">${'<button class="btn go">Valider</button>'}</form><div class="ch">${b("scanRetour", "Retour")}</div>`
+    : q.t === "choix" ? un ? `<b>${esc(w.n)}</b><br>Il ne reste que ${w.y ? "le " + w.y : "celui sans millésime"} à compter. C'est bien l'année écrite sur la bouteille ?<div class="ch">${b("scanCest", w.y ? `Oui, ${w.y}` : "Oui", " go", `data-id="${w.id}"`)}${b("scanAutre", "Autre année")}${passer("Passer")}</div>`
+      : `<b>${esc(memeNom ? w.n : "Plusieurs vins ont ce code")}</b><br>Quelle année est écrite sur la bouteille ?<div class="ch">${choix("scanCest", " go")}</div><div class="ch">${b("scanAutre", "Autre année")}${passer("Passer")}</div>`
+    : q.t === "trop" ? `<b>${esc(un ? nomAn(w) : memeNom ? w.n : "Ces vins")}</b><br>${un && C.enCave(w.id).length === 1 ? "Ta seule bouteille notée est déjà comptée." : "Toutes tes bouteilles notées sont déjà comptées."} Tu en as une en plus, ou c'est la même scannée deux fois ?<div class="ch">${passer("La même, ne pas compter")}${un ? b("scanPlus", "Une en plus", " go", `data-id="${w.id}"`) : ""}</div>${un ? "" : `<div class="ch">${L.map(x => b("scanPlus", `En plus : ${an(x)}`, " go", `data-id="${x.id}"`)).join("")}</div>`}<div class="ch">${b("scanAutre", "Autre année")}</div>`
+    : `<b>${esc(un ? nomAn(w) : memeNom ? w.n : "Vins déjà bus")}</b><br>L'appli n'en a plus en cave. Tu en as une ?<div class="ch">${un ? b("scanPlus", "Oui, l'ajouter", " go", `data-id="${w.id}"`) : L.map(x => b("scanPlus", `L'ajouter : ${an(x)}`, " go", `data-id="${x.id}"`)).join("")}</div><div class="ch">${b("scanAutre", "Autre année")}${passer("Passer")}</div>`;
+  if (z.peint !== H) { z.innerHTML = z.peint = H; if (q?.t === "an") z.querySelector("input").focus(); }
 }
 
 // ---------- Garder aussi les photos dans le téléphone, si c'est demandé : dans un dossier choisi, sinon dans les téléchargements.
@@ -719,6 +773,13 @@ const A = {
     const u = C.poser(F); dessiner(); dit("Déplacements notés.", u);
   },
   invAjouter(d) { const p = R.inv.plus[+d.v], [b] = bouteilles(p.w, 1), r = C.casier(p.l); b[1].k = r?.zone ? p.l + ":0:0" : ""; C.poser([b]); R.inv.plus.splice(+d.v, 1); R.inv.vus[b[1].id] = r?.zone ? p.l : ""; garderInv(); dessiner(); dit(r?.zone ? "Bouteille ajoutée." : "Bouteille ajoutée, à ranger."); }, invIgnorer(d) { R.inv.plus.splice(+d.v, 1); garderInv(); dessiner(); },
+  async serieAvant(d) { const S = E.serie, L = S?.L.filter(x => S.av?.includes(x.id)) || []; S.av = null; if (d.v) { S.L = S.L.filter(x => !L.includes(x)); for (const x of L) if (x.e !== "ok") await serieMenage({ ...x, e: "" }); } await garderSerie(); dessiner(); dit(d.v ? "Retirée du compte. Les fiches gardent leurs photos." : "Gardée dans le compte."); },
+  async serieScanner() { if (R.galerie) await galeriePrete(); serieScanner(); },
+  scanCest(d) { return scanFaire(F => F.q && scanCompter(d.id, F.q.c)); }, scanPlus(d) { return scanFaire(F => F.q && scanCompter(d.id, F.q.c, { plus: 1 })); },
+  scanPasser() { return scanFaire(F => { F.q = null; F.m = "Pas comptée. Passe à la suivante."; F.dx = ""; }); },
+  scanAutre() { return scanFaire(F => { if (F.q) { if (F.q.t !== "an") F.q = { ...F.q, t: "an", av: F.q }; return; } const x = E.serie?.L.find(x => x.id === F.dx); if (x?.k) F.q = { t: "an", L: [x.w], c: x.c[0], x: x.id, av: null }; }); },
+  scanRetour() { return scanFaire(F => { F.q = F.q?.av || null; }); },
+  scanAnnuler() { return scanFaire(async F => { await vifFile; if (!F.dx) return; await scanRetirer(F.dx); F.m = "Annulé, elle n'est plus comptée."; serieVue(); }); },
   async seriePrendre() { await galeriePrete(); seriePrendre(); }, vifSeul() { const F = E.vif; if (F?.e !== "b") return; F.e = "a"; F.n++; F.h.push({ k: "s", id: F.id }); vifPeindre(); }, vifRefaire, vifEncore() { const F = E.vif; if (F?.e !== "a" || !F.h.length) return; F.e = "b"; F.n--; F.h.push({ k: "e", id: F.id }); vifPeindre(); }, async serieFace(d) { const x = E.serie.lot.find(x => x.p === d.id); if (!x) return; x.f = { a: "b", b: "x", x: "a" }[x.f]; x.m = 1; E.serie.lot = serie.alterner(E.serie.lot); dessiner(); await garderSerie(); },
   async serieVider() { const L = E.serie.lot, V = E.serie.vu; E.serie.lot = []; E.serie.vu = []; await garderSerie(); dessiner(); dit(`${pl(L.length, "photo")} retirée${L.length > 1 ? "s" : ""}. Tes photos restent dans ta galerie.`, () => { E.serie.lot = [...L, ...E.serie.lot]; E.serie.vu = [...V, ...E.serie.vu]; garderSerie(); }); },
   async serieCompter() {
@@ -730,7 +791,7 @@ const A = {
   async seriePlusTard(d) { const L = E.serie.L.filter(x => x.e === "doute"), i = L.findIndex(x => x.id === d.id); E.sd = L[(i + 1) % L.length].id; E.sq = ""; brouillon = null; dessiner(); },
   /** Plusieurs photos d'une seule bouteille, comptées à tort comme deux. */
   async serieMeme(d) {
-    const S = E.serie, i = S.L.findIndex(x => x.id === d.id), x = S.L[i], v = S.L[i - 1]; if (!x || !v || x.e !== "doute") return; v.b = [...v.b, x.a, ...x.b]; v.c = [...new Set([...v.c, ...x.c])]; v.dv = 0; if (v.e === "ok") v.d = 1; S.L.splice(i, 1); await serie.oter(["r" + x.id, "u" + x.id, "d" + x.id]); await serieSuite(); dit("Photos ajoutées à la bouteille précédente.");
+    const S = E.serie, i = S.L.findIndex(x => x.id === d.id), x = S.L[i], v = S.L[i - 1]; if (!x || !v || x.e !== "doute") return; v.b = [...v.b, x.a, ...x.b].filter(Boolean); v.c = [...new Set([...v.c, ...x.c])]; v.dv = 0; if (v.e === "ok") v.d = 1; S.L.splice(i, 1); await serie.oter(["r" + x.id, "u" + x.id, "d" + x.id]); await serieSuite(); dit("Photos ajoutées à la bouteille précédente.");
   },
   async serieJeter(d) { const S = E.serie, i = S.L.findIndex(x => x.id === d.id), [x] = S.L.splice(i, 1); await serieSuite(); dit("Cette bouteille n'est pas comptée.", () => { S.L.splice(i, 0, x); garderSerie(); }); },
   async seriePasLui(d) {
@@ -926,6 +987,7 @@ const A = {
   annuler() { $("#toast").hidden = true; defaire?.(); defaire = null; dessiner(); }
 };
 const F = {
+  scanAn(f) { const t = f.elements.y.value.trim(), y = +t || 0; if (t && !(y >= 1800 && y <= new Date().getFullYear())) { f.elements.y.value = ""; f.elements.y.placeholder = "Ex. 2018"; return; } document.activeElement?.blur?.(); return scanFaire(() => scanAnnee(y)); },
   async serieNouveau(f) {
     const d = Object.fromEntries(new FormData(f)), x = E.serie.L.find(x => x.id === f.dataset.id), n = d.n.trim(), y = nombre(d.y); if (!x || x.e !== "doute" || !n) return; if (d.y.trim() && !(y >= 1850 && y <= new Date().getFullYear())) return dit("Ce millésime n'est pas une année possible.");
     await serieSansLecture(x); const r = await serie.lireCle("r" + x.id), l = r?.l || {}, id = uid(), B = bouteilles(id, 1); C.poser([["vins", { ...neuf(), ...(l.n ? { r: l.r, cl: l.cl, tk: l.tk, vg: l.vg, acc: l.acc } : {}), n, y, c: d.c, ean: x.c, tv: { d: Date.now(), s: "scan" }, id }], ...B]);
@@ -1004,10 +1066,13 @@ const enregistre = async () => { try { await ecrireLocal(etat); } catch { throw 
 const ratage = e => { console.error(e); rendu("L'import n'a pas marché", [e?.message === "place" ? "Cet appareil n'a plus assez de place pour garder ces informations." : e?.name === "NotReadableError" || e?.name === "NotFoundError" ? "Le téléphone n'a pas laissé lire ce fichier. S'il est dans Drive, télécharge-le d'abord sur l'appareil." : e instanceof SyntaxError || e?.message === "format" ? "Ce n'est pas un fichier de Ma cave, ou il est incomplet. Choisis le fichier dont le nom finit par « .json »." : "Une erreur inattendue s'est produite.", "Ta cave n'a pas été abîmée."], { detail: `${e?.name || ""} ${e?.message || ""}, version ${VERSION}`.trim() }); };
 /** Complète des fiches déjà en cave. Refaire le même import ne change rien : seuls les vides sont remplis. */
 async function importerFiches(brut) {
-  const tous = Object.keys(brut.vins || {}), bons = Object.values(lire({ ...brut, reg: {}, bts: {}, cas: {} }).vins).filter(x => !x.del), connus = bons.filter(x => C.vin(x.id)), L = completerFiches(etat, brut), u = L.length ? C.poser(L) : null;
+  const avant = { ...etat.vins }, tous = Object.keys(brut.vins || {}), bons = Object.values(lire({ ...brut, reg: {}, bts: {}, cas: {} }).vins).filter(x => !x.del), connus = bons.filter(x => C.vin(x.id)), L = completerFiches(etat, brut), A = ajouts(etat, brut.neufs, R.impOte), defaire = L.length + A.length ? C.poser([...A, ...L]) : null, nv = A.filter(x => x[0] === "vins").length, nb = A.length - nv, mis = k => L.filter(([, w]) => w[k] && w[k] !== avant[w.id]?.[k]).length;
+  // L'inventaire déjà commencé reste ; ce qui était compté avant ce fichier est signalé sur son écran.
+  let vues = 0, S0 = null; if (brut.inventaire) { await serieFile; S0 = E.serie && structuredClone(E.serie); const S = E.serie || serie.neuve(); vues = serie.recevoir(S, brut.inventaire, id => typeof id === "string" && !!C.vin(id)); if (vues) { E.serie = S; await garderSerie(); } }
+  const u = defaire || vues ? () => { defaire?.(); if (A.length) garderReglages({ impOte: A.map(x => x[1].id) }); if (vues) { E.serie = S0; if (S0) garderSerie(); else serie.vider(); } } : null;
   await enregistre(); const inconnus = bons.length - connus.length, refus = tous.length - bons.length, deja = connus.length - L.length, s = n => n > 1 ? "s" : "";
   E.maj = L.map(([, w]) => w.id); if (L.length) { E.filtre = "maj"; E.q = ""; E.cr = []; } dessiner();
-  rendu(L.length ? "Import réussi" : "Rien de nouveau", [L.length && `${pl(L.length, "vin")} complété${s(L.length)}.`, deja && `${pl(deja, "vin")} inchangé${s(deja)}, déjà à jour.`, inconnus && `${pl(inconnus, "vin")} laissé${s(inconnus)} de côté : pas dans ta cave.`, refus && `${pl(refus, "ligne")} illisible${s(refus)}, laissée${s(refus)} de côté.`, L.length && "Ce que tu avais écrit n'a pas été remplacé."], { u, voir: L.length ? "vins" : "", bouton: "Voir les vins complétés" });
+  rendu(u ? "Import réussi" : "Rien de nouveau", [vues && `${pl(vues, "bouteille")} comptée${s(vues)} dans l'inventaire, d'après tes photos.`, brut.inventaire && !vues && "Ces bouteilles étaient déjà comptées.", brut.inventaire && mis("ph") && `${pl(mis("ph"), "photo")} d'étiquette mise${s(mis("ph"))} sur les fiches${mis("to") ? `, et ${mis("to")} du dos` : ""}.`, (nv || nb) && `${[nv && pl(nv, "vin"), nb && pl(nb, "bouteille")].filter(Boolean).join(" et ")} ajouté${nv && !nb ? s(nv) : "es"} à ta cave.`, L.length && `${pl(L.length, "vin")} complété${s(L.length)}.`, deja && `${pl(deja, "vin")} inchangé${s(deja)}, déjà à jour.`, inconnus && `${pl(inconnus, "vin")} laissé${s(inconnus)} de côté : pas dans ta cave.`, refus && `${pl(refus, "ligne")} illisible${s(refus)}, laissée${s(refus)} de côté.`, L.length && "Ce que tu avais écrit n'a pas été remplacé."], { u, voir: vues ? "serie" : L.length ? "vins" : "", bouton: vues ? "Voir l'inventaire" : "Voir les vins complétés" });
 }
 /** Réservations préparées ailleurs. Redonner le même fichier ne crée rien en double, et ce qui a été changé dans l'appli n'est pas touché. */
 async function importerResas(brut) {
@@ -1042,7 +1107,7 @@ async function fichierChoisi(t) {
   choix(); const f = t.files[0], id = t.id, tous = [...t.files]; t.value = ""; if (!f) return;
   if (id === "serf") return serieImporter(tous);
   if (t.dataset.dos !== undefined) { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoDos(p, t.dataset.dos); }
-  if (id === "lfic" || id === "lphone") { const g = prendre; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } fermerLecteur(); if (g?.suite) { await g(p, f); return seriePrendre(1); } return g?.(p); }
+  if (id === "lfic" || id === "lphone") { const g = prendre; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } fermerLecteur(); if (g?.suite) { await g(p, f); return g.scan ? serieScanner(1) : seriePrendre(1); } return g?.(p); }
   if (id === "avant") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } garderForm(); Object.assign(E.ajout, { p, src: p.src }); return cadrer(p, "ajout"); }
   if (id === "phs") { const v = t.dataset.id; let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return photoSuite(p, v); }
   if (id === "invp") { let p; try { p = await charger(f); } catch { return dit("Cette photo n'a pas pu être ouverte."); } return invPhoto(p); }
