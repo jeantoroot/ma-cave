@@ -120,6 +120,14 @@ const TITRES = { accueil: "Accueil", vins: "Mes vins", cave: "Ma cave", ajout: "
 // Place de l'élément actif et volets ouverts, pour les retrouver quand l'écran est redessiné.
 const repere = e => !e?.closest?.("#app") ? "" : e.id ? "#" + CSS.escape(e.id) : e.dataset.a ? "[data-a]" + Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join("") : "";
 const nomVolet = d => [...d.firstElementChild.childNodes].find(n => n.nodeType === 3)?.data.replace(/\d+/g, "").trim() || "";
+const STATS = ["portrait", "stats", "composition"];
+/** Le volet des statistiques. Ouvert en modal, il se referme aussi au bouton Retour du téléphone. Parti vers une fiche, on le retrouve au retour. */
+function voletStats(v) {
+  const d = $("#volet"), x = STATS.includes(v) ? E.stats?.volet : null; if (!x) { if (d.open) d.close(); return; }
+  $("#vtitre").innerHTML = x.t; $("#vcorps").innerHTML = x.h; if (!d.open) { d.showModal(); d.scrollTop = 0; }
+}
+$("#volet").addEventListener("close", () => { if (STATS.includes(route()[0]) && E.stats?.k && !$("#volet").open) { E.stats.k = ""; dessiner(); } });
+if (!("closedBy" in HTMLDialogElement.prototype)) $("#volet").addEventListener("click", e => { if (e.target === $("#volet") && e.clientY < $("#volet").getBoundingClientRect().top) $("#volet").close(); });
 let remplace = false; const hauteurs = new Map(), pile = []; // position de chaque écran visité, rendue au retour en arrière
 function dessiner() {
   const [v, a] = route(), y = scrollY, h = v + a, meme = h === dernier, cx = $(".chips")?.scrollLeft || 0, actif = repere(document.activeElement);
@@ -133,7 +141,7 @@ function dessiner() {
   if (v !== "modifier" && v !== "cadrer") E.gf = null;
   const onglet = { vin: "vins", boissons: "vins", achats: "vins", reservations: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", portrait: "cave", stats: "cave", composition: "cave", serie: "cave", photos: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
-  ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
+  voletStats(v); ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
   if (!meme && dernier && !remplace) { hauteurs.set(dernier, y); if (pile.at(-1) === h) { pile.pop(); haut = hauteurs.get(h) || 0; } else { pile.push(dernier); if (pile.length > 40) pile.shift(); } }
   scrollTo(0, haut);
@@ -719,13 +727,14 @@ const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r 
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
 
 const A = {
-  statFiltrer(d) { const Z = E.stats; Z.f = [...Z.f.filter(x => x.d !== d.d || x.k !== d.k), { d: d.d, k: d.k, l: d.l }]; Z.k = ""; Z.tout = Z.lignes = 0; dessiner(); scrollTo(0, 0); }, statRetirer(d) { E.stats.f = E.stats.f.filter((x, i) => i !== +d.n); E.stats.k = ""; dessiner(); },
-  statTrait(d) { Object.assign(E.stats, { d: d.k, k: "", tout: 0, tri: "", lignes: 0, ...(d.c ? { c: d.c } : {}) }); hauteurs.delete("composition"); aller("composition"); }, statTranche(d) { E.stats.k = d.k; E.stats.tout = 0; aller("stats"); },
+  // Statistiques : Z.k dit quel volet est ouvert ; voletStats() le montre après chaque affichage.
+  statVoir(d) { Object.assign(E.stats, { k: d.k, tout: 0 }); dessiner(); $("#volet").scrollTop = 0; }, statFermer() { E.stats.k = ""; dessiner(); }, statTout() { E.stats.tout = 1; dessiner(); }, statLignes() { E.stats.lignes = 1; dessiner(); }, statGraphe(d) { E.stats.an = +d.k; dessiner(); },
+  statFiltrer(d) { const Z = E.stats; Object.assign(Z, { f: [...Z.f.filter(x => x.d !== d.d || x.k !== d.k), { d: d.d, k: d.k, l: d.l }], k: "", tout: 0, lignes: 0 }); dessiner(); scrollTo(0, 0); }, statRetirer(d) { E.stats.f = E.stats.f.filter((x, i) => i !== +d.n); dessiner(); }, statEffacer() { Object.assign(E.stats, { f: [], c: "", k: "" }); dessiner(); }, statCouleur(d) { E.stats.c = d.k; dessiner(); },
+  statAxe(d) { Object.assign(E.stats, { d: d.k, k: "", tri: "", lignes: 0 }); dessiner(); }, statTrait(d) { Object.assign(E.stats, { d: d.k, k: "", tri: "", lignes: 0, ...(d.c ? { c: d.c } : {}) }); hauteurs.delete("composition"); aller("composition"); },
   statBut(d) { garderReglages({ statBut: d.k }); dessiner(); }, statNon(d) { garderReglages({ statNon: d.k ? [...new Set([...(R.statNon || []), d.k])] : [] }); dessiner(); },
-  statVoir(d) { E.stats.k = E.stats.k === d.k ? "" : d.k; E.stats.tout = 0; dessiner(); }, statTout() { E.stats.tout = 1; dessiner(); }, statLignes() { E.stats.lignes = 1; dessiner(); }, statAxe(d) { Object.assign(E.stats, { d: d.k, k: "", tout: 0, tri: "", lignes: 0 }); dessiner(); }, statCouleur(d) { Object.assign(E.stats, { c: d.k, k: "", tout: 0 }); dessiner(); },
   fermerBilan() { $("#bilan").close(); }, voirBilan() { const v = compte?.voir; $("#bilan").close(); if (v) aller(v); },
   annulerBilan() { compte?.u?.(); E.maj = []; if (E.filtre === "maj") E.filtre = "tous"; dessiner(); rendu("Import annulé", ["Ta cave est comme avant."]); },
-  humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, tourner() { E.tour += 3; dessiner(); }, ouvrir(d) { E.suite = [...new Set([...document.querySelectorAll("#app [data-a=ouvrir]")].map(b => b.dataset.id))]; aller("vin-" + d.id); }, voir(d) { E.cr = []; E.filtre = d.k; E.q = d.q || ""; E.hq = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
+  humeur(d) { E.humeur = d.k; E.tour = 0; dessiner(); }, tourner() { E.tour += 3; dessiner(); }, ouvrir(d) { E.suite = [...new Set([...document.querySelectorAll($("#volet").open ? "#volet [data-a=ouvrir]" : "#app [data-a=ouvrir]")].map(b => b.dataset.id))]; aller("vin-" + d.id); }, voir(d) { E.cr = []; E.filtre = d.k; E.q = d.q || ""; E.hq = ""; aller("vins"); }, filtrer(d) { E.filtre = d.k; dessiner(); }, allumer(d) { E.lum = d.k; dessiner(); },
   retour() { const v = route()[0]; if (v === "ajout") { E.ajout = null; brouillon = null; dessiner(); } else if (v === "casier") { E.ring = ""; aller("cave"); } else if (v === "note") aller("journal"); else if (history.length > 1) history.back(); else aller("accueil"); },
   casier(d) {
     if (E.porte && C.casier(d.id)?.zone) return poserIci(d.id + ":0:0");
