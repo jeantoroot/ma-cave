@@ -99,9 +99,12 @@ html{scroll-padding-bottom:120px}
 #saison{position:absolute;inset:0 0 auto;height:330px;overflow:hidden;pointer-events:none;z-index:2}
 .guirlande{position:absolute;inset:env(safe-area-inset-top,0px) 0 auto;width:100%;height:26px;display:flex;overflow:hidden}.guirlande svg{flex:0 0 100%;height:26px}.lampe{animation:lampe 2.8s ease-in-out infinite}@keyframes lampe{50%{opacity:.45}}
 .neige i{position:absolute;top:-8px;width:var(--s);height:var(--s);border-radius:50%;background:#fff;opacity:.38;animation:neige var(--t) linear var(--d) infinite}@keyframes neige{to{transform:translate(var(--x),345px);opacity:0}}
-:root[data-saison=noel] .hero{padding-top:calc(36px + env(safe-area-inset-top,0px))}
-@media(prefers-reduced-motion:reduce){.neige{display:none}}
+:root:is([data-saison=noel],[data-saison=nouvelan]) .hero{padding-top:calc(36px + env(safe-area-inset-top,0px))}
+.confettis i{position:absolute;top:-10px;width:5px;height:8px;border-radius:1px;background:var(--c);opacity:.5;animation:confetti var(--t) linear var(--d) infinite}@keyframes confetti{to{transform:translate(var(--x),345px) rotate(540deg);opacity:0}}
+.feu{position:absolute;opacity:0;animation:feu 7s ease-out var(--d) 2 both}@keyframes feu{0%{transform:scale(.1);opacity:0}6%{opacity:.5}22%{transform:scale(1);opacity:.38}36%,to{transform:scale(1.08) translateY(4px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.neige,.confettis,.feux{display:none}}
 nav .cam i{position:relative}:root[data-saison=noel] nav .cam i::after{content:"";position:absolute;width:36px;height:30px;right:-9px;top:-15px;transform:rotate(18deg);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 30'%3E%3Cpath d='M4 24C7 10 15 3 24 4c5 1 8 5 9 11-3-3-5-3-6-1l1 10z' fill='%23d3223a'/%3E%3Crect x='1' y='21' width='30' height='8' rx='4' fill='%23fff'/%3E%3Ccircle cx='32' cy='16' r='4' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat}
+:root[data-saison=nouvelan] nav .cam i::after{content:"";position:absolute;width:26px;height:30px;right:-7px;top:-17px;transform:rotate(20deg);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 34'%3E%3Cpath d='M15 5L26 29Q15 34 4 29z' fill='%23b3225f'/%3E%3Cpath d='M11.8 12L20.5 17 22.6 21.6 9 18zM7.2 22L24.8 26.4 26 29Q24 30 21 30.7L5.8 25z' fill='%23dcea5a'/%3E%3Ccircle cx='15' cy='5' r='4' fill='%23fff3e2'/%3E%3C/svg%3E") center/contain no-repeat}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 h1[tabindex]:focus{outline:none;box-shadow:none}.h3{font-size:1.0625rem;line-height:1.2}.lienvin{display:flex;min-height:44px;align-items:center;color:inherit;text-decoration:none}
 dialog:modal{overscroll-behavior:contain}dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
@@ -164,7 +167,7 @@ body:has(#app[data-v=carte]) nav{display:none}.mot{font:600 1.25rem/1.35 Gabarit
 @media(min-width:900px){
 body{padding-left:216px}.w{max-width:1120px;margin-inline:0;padding-inline:36px}#app{padding-bottom:56px}
 nav{inset:0 auto 0 0;width:216px;border-top:0;border-right:1px solid var(--line);padding:26px 12px}nav div{display:flex;flex-direction:column;align-items:stretch;gap:4px;height:100%}nav a,nav .cam{display:flex;align-items:center;gap:14px;font-size:1rem;text-align:left;padding:12px 14px;border-radius:12px}nav a svg,nav .cam svg{margin:0;width:24px;height:24px}nav a:hover{background:var(--pink)}nav a[aria-current]{background:var(--pink)}
-nav .cam i{width:24px;height:24px;margin:0;background:none;box-shadow:none;color:inherit}:root[data-saison=noel] nav .cam i::after{width:22px;height:18px;right:-9px;top:-9px}nav .lg{margin-top:auto}
+nav .cam i{width:24px;height:24px;margin:0;background:none;box-shadow:none;color:inherit}:root[data-saison=noel] nav .cam i::after{width:22px;height:18px;right:-9px;top:-9px}:root[data-saison=nouvelan] nav .cam i::after{width:16px;height:18px;right:-7px;top:-10px}nav .lg{margin-top:auto}
 #saison{left:216px}.guirlande svg{flex-basis:400px}body:has(#app[data-v=vin]) #saison{width:400px}#toast{left:252px;bottom:28px}.dock{left:216px;bottom:0;padding-bottom:18px}
 .btn.wide,form,.card .btn.wide{max-width:560px}.hero .w>p{max-width:70ch}
 #list,.sec:has(>.item){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}.sec:has(>.item)>:not(.item){grid-column:1/-1}
