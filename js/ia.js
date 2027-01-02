@@ -73,6 +73,16 @@ ${CONTOUR}` }] }],
     acc: (d.accords || []).slice(0, 3).map(a => s(a).slice(0, 80)), contour: contourDe(d.contour) };
 }
 
+/** Photos prises en vrac : pour chacune, « a » devant, « b » dos, « x » pas une bouteille. Petites images, un seul appel pour tout le paquet. */
+export async function trierPhotos(photos, cle) {
+  const { d } = await demander(LECTURE, cle, {
+    contents: [{ parts: [...photos.flatMap((p, i) => [{ text: `Photo ${i + 1}` }, { inline_data: { mime_type: p.slice(5, p.indexOf(";")), data: p.split(",")[1] } }]), {
+      text: `Voici ${photos.length} photos de bouteilles de vin, dans l'ordre. Pour chacune, dans le même ordre, dis ce qu'on voit. devant : l'étiquette principale, avec le nom du vin en grand. dos : la contre-étiquette, avec un texte, un code-barres ou des mentions légales. autre : une partie de bouteille sans ces étiquettes. rien : pas de bouteille.` }] }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", required: ["faces"], properties: { faces: { type: "ARRAY", items: { type: "STRING", enum: ["devant", "dos", "autre", "rien"] } } } } }
+  }, 3e4);
+  const F = (d.faces || []).map(x => ({ devant: "a", dos: "b", autre: "b", rien: "x" })[x]); if (F.length !== photos.length || F.some(x => !x)) throw new Error("ia"); return F;
+}
+
 /** Étiquette arrière : seulement ce qui y est écrit. */
 export async function lireDos(photo, cle, coul = "") {
   const T = "STRING", v = (x, n) => s(x ?? "").trim().slice(0, n);

@@ -9,14 +9,16 @@ function proche(a, b) { // une lettre d'écart, pour les erreurs de lecture
 }
 
 /** Vins qui ressemblent à ce qui a été lu, du plus proche au moins proche. Les mots rares comptent plus que « château ». */
-export function ressemblances(lu, vins) {
+export const ressemblances = (lu, vins) => notees(lu, vins).slice(0, 4).map(x => x.w);
+/** Les mêmes, avec leur note de 0 à 1. */
+export function notees(lu, vins) {
   const M = vins.map(w => mots(w.n)), poids = m => Math.log((vins.length + 2) / (1 + M.filter(L => L.some(x => proche(m, x))).length)) + .2, A = mots(lu.n), pa = A.reduce((s, m) => s + poids(m), 0);
   if (!A.length) return [];
   return vins.map((w, i) => {
     const pb = M[i].reduce((s, m) => s + poids(m), 0), c = A.filter(m => M[i].some(x => proche(m, x))).reduce((s, m) => s + poids(m), 0);
     let n = Math.max(2 * c / (pa + pb), c > 5 ? .85 * c / Math.min(pa, pb) : 0); if (lu.c && w.c && lu.c !== w.c) n *= .7;
     return { w, n, tri: n + (lu.y && w.y === lu.y ? .2 : 0) };
-  }).filter(x => x.n >= .62).sort((a, b) => b.tri - a.tri).slice(0, 4).map(x => x.w);
+  }).filter(x => x.n >= .62).sort((a, b) => b.tri - a.tri);
 }
 
 /** Code EAN ou UPC, sur 13 chiffres ; vide si la clé de contrôle est fausse. */
