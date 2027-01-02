@@ -58,7 +58,7 @@ export function contredit(l, w) {
 }
 /** Décide quel vin est sur la photo. w : sûr ; sinon L : les candidats à proposer. enCave(id) : bouteilles en cave. */
 export function decider(l, codes, vins, enCave) {
-  const S = l.n ? notees(l, vins) : [], K = vins.filter(w => codes.some(c => w.ean.includes(c))), an = w => w.y ? l.y === w.y : !l.y;
+  const S = l.n ? notees(l, vins) : [], K = vins.filter(w => codes.some(c => w.ean.includes(c))), an = w => (w.y ? l.y === w.y : !l.y) && !(l.zb?.a && w.zb?.a && l.zb.a !== w.zb.a); // même année et, pour un spiritueux, pas un autre âge
   const L = [...new Set([...K.filter(an), ...S.map(x => x.w), ...K].map(w => w.id))].slice(0, 5), bon = w => enCave(w.id) > 0 && an(w) && !contredit(l, w);
   const k = K.filter(w => bon(w) && S.some(x => x.w === w)); if (k.length === 1) return { w: k[0].id, L };
   const [x, ...R] = S.filter(x => an(x.w)).sort((a, b) => b.n - a.n); if (x && x.n >= .72 && bon(x.w) && !R.some(y => y.n > x.n - .12)) return { w: x.w.id, L };

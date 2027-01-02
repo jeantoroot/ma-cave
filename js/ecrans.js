@@ -25,7 +25,7 @@ import { decoder, infos, periode } from "./carte.js";
 import { vueStats, vueComposition } from "./stats.js";
 import { vuePortrait } from "./portrait.js";
 
-export const VERSION = "0.57";
+export const VERSION = "0.58";
 export const AN = new Date().getFullYear();
 const ST = { past: ["Sans tarder", "#e0552b"], ok: ["À point", "#6f9a1c"], wait: ["À garder", "#5e6fc4"], unk: ["À préciser", "#83727b"] };
 export const PLATS = { R: ["Viande rouge grillée ou en sauce", "Volaille rôtie", "Fromages à pâte pressée"], B: ["Poisson ou fruits de mer", "Volaille à la crème", "Fromage de chèvre ou comté"], P: ["Grillades et salades", "Cuisine épicée douce", "Tartes salées"], S: ["Apéritif", "Fruits de mer", "Gougères et fromages doux"], D: ["Fromage bleu", "Dessert aux fruits", "Foie gras"], O: ["Cuisine épicée", "Fromages affinés", "Volaille aux épices"] };
@@ -491,9 +491,9 @@ ${d.acc.length ? `<div class="card">${titre("couvert", "Avec quoi ?")}<ul>${d.ac
       if (A.attend) return `<section class="hero" style="min-height:60vh"><div class="w" style="text-align:center"><h1>Lecture de l'étiquette</h1>${A.code ? '<p style="margin-top:6px">Code-barres déjà retenu ✓</p>' : ""}<div class="scan"><img src="${A.src}" alt="Ta photo"><i></i></div><div style="max-width:340px;margin:0 auto 18px">${offreDos(A, "Facultatif. Tu peux le faire pendant que je lis.")}</div><button class="btn" data-a="main">Saisir moi-même</button></div></section>`;
       const T = (A.trouve || []).map(C.vin).filter(Boolean);
       if (T.length) {
-        const an = T.every(w => cleVin(w) === cleVin(T[0])), y = A.w.y, tienne = T.some(w => w.y === y), h = y && !tienne ? "Peut-être une autre année" : an && T.length > 1 ? "De quelle année ?" : T.length > 1 ? "C'est l'une de celles-ci ?" : "C'est celle-ci ?";
-        const p = A.lu ? `Lu sur l'étiquette : ${esc(A.w.n)}${y ? ` ${y}` : ", sans année visible"}.` : "Le code-barres est le même pour plusieurs fiches. Regarde l'étiquette.";
-        return `<section class="hero"><div class="w">${retour("Recommencer")}<h1>${h}</h1><p style="margin-top:6px">${p}</p></div></section><div class="w sec">${T.map(w => item(w, "trouveFiche")).join("")}<div class="row" style="margin-top:20px"><button class="btn" data-a="trouveAn" data-id="${T[0].id}">${an ? "Même vin" : `Comme ${esc(T[0].n)}`}, autre millésime</button><button class="btn" data-a="trouveNon">Aucune de celles-ci</button></div></div>`;
+        const an = T.every(w => cleVin(w) === cleVin(T[0])), y = A.w.y, tienne = T.some(w => w.y === y), age = A.w.zb?.a, h = age && T.every(w => w.zb?.a && w.zb.a !== age) ? "Peut-être un autre âge" : y && !tienne ? "Peut-être une autre année" : an && T.length > 1 ? "De quelle année ?" : T.length > 1 ? "C'est l'une de celles-ci ?" : "C'est celle-ci ?";
+        const p = A.lu ? `Lu sur l'étiquette : ${esc(A.w.n)}${y ? ` ${y}` : A.w.zb ? "" : ", sans année visible"}${age ? `, ${ans(A.w)}` : ""}.` : "Le code-barres est le même pour plusieurs fiches. Regarde l'étiquette.";
+        return `<section class="hero"><div class="w">${retour("Recommencer")}<h1>${h}</h1><p style="margin-top:6px">${p}</p></div></section><div class="w sec">${T.map(w => item(w, "trouveFiche")).join("")}<div class="row" style="margin-top:20px">${A.w.zb && !y ? "" : `<button class="btn" data-a="trouveAn" data-id="${T[0].id}">${an ? "Même vin" : `Comme ${esc(T[0].n)}`}, autre millésime</button>`}<button class="btn" data-a="trouveNon">Aucune de celles-ci</button></div></div>`;
       }
       if (A.lu && !A.garde) {
         const l = A.w, D = [["Producteur", l.vg?.nom], ["Âge", ans(l)], ["Appellation", l.tk?.app], ["Cépages", l.tk?.cep], ["Degré", l.tk?.deg && l.tk.deg.replace(/\s*%.*/, "") + " %"], ["Volume", (l.zb ? !l.zb.cs : l.cl !== 75) && String(l.cl).replace(".", ",") + " cl"], ["Amertume", l.zb && (z => z?.lu && z.l + (z.i ? ` (${z.i} IBU)` : ""))(amertume(l))], ["Arômes", l.zb?.ar]].filter(x => x[1]);

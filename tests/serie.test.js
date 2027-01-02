@@ -22,6 +22,11 @@ test("reconnaître : sûr seulement si le vin et l'année concordent", () => {
   assert.equal(decider(lu("Domaine Exemple Sylvaner", 2022), [], V, un).w, ""); assert.equal(decider(lu("Domaine Exemple Pinot Gris Vendanges Tardives", 2022), [], V, un).w, "");
   assert.equal(decider(lu("Domaine Exemple Pinot Gris", 2022), [], V, () => 0).w, ""); assert.deepEqual(decider(lu("", 0, ""), [], V, un), { w: "", L: [] });
 });
+test("spiritueux : deux âges différents ne sont pas la même bouteille", () => {
+  const sp = a => ({ id: "g" + a, n: "Glen Fictif Single Malt", y: 0, c: "", ean: [], zb: { g: "s", t: "whisky", ...(a ? { a } : {}) } });
+  assert.equal(decider(sp(18), [], [sp(12)], un).w, ""); assert.deepEqual(decider(sp(18), [], [sp(12)], un).L, ["g12"]);
+  assert.equal(decider(sp(12), [], [sp(12), sp(18)], un).w, "g12"); assert.equal(decider(sp(0), [], [sp(12)], un).w, "g12");
+});
 test("code-barres : aide à choisir, ne prouve jamais l'année", () => {
   const K = V.map(w => w.id === "c" ? { ...w, ean: ["3760000000000"] } : w); assert.equal(decider(lu("Inventé", 2016, "R"), ["3760000000000"], K, un).w, "c"); assert.equal(decider(lu("Inventé", 2019, "R"), ["3760000000000"], K, un).w, ""); assert.deepEqual(decider(lu("", 0), ["3760000000000"], K, un), { w: "", L: ["c"] });
 });
