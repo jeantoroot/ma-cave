@@ -32,7 +32,7 @@ import { exemple } from "./exemple.js";
 import { redresser, redresserAncienne, detouree, contourValable, eclairer } from "./photo.js";
 
 const $ = s => document.querySelector(s), attendre = ms => new Promise(r => setTimeout(r, ms));
-const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", minute: "Trop de demandes en une minute. Réessaie dans un instant.", jour: "La limite gratuite du jour est atteinte. Elle repart demain matin.", indispo: "Google ne propose pas cette fonction avec ta clé.", panne: "L'IA de Google est surchargée. Réessaie dans quelques minutes.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA a répondu, mais sa réponse est illisible. Réessaie." };
+const MSG = { reseau: "Pas de réseau. Ce sera fait plus tard.", session: "La connexion Google a expiré. Touche « Synchroniser ».", introuvable: "Le fichier de la cave est introuvable dans Drive.", interdit: "Google refuse l'accès à ce fichier. Vérifie qu'il est partagé en « Éditeur ».", plein: "L'espace de stockage Google est plein. La cave reste enregistrée sur ce téléphone.", cadence: "Google reçoit trop de demandes. L'appli réessaiera toute seule.", google: "Google Drive a un problème. L'appli réessaiera toute seule.", lecture: "Ce fichier est partagé en lecture seule. Il faut le droit « Éditeur ».", refus: "La connexion à Google n'a pas été acceptée.", fenetre: "Le navigateur a bloqué la fenêtre de Google. Autorise-la, puis réessaie.", format: "Ce fichier n'est pas une cave.", lent: "Google met trop de temps à répondre. Réessaie dans un moment.", minute: "Trop de demandes en une minute. Réessaie dans un instant.", jour: "La limite gratuite du jour est atteinte. Elle repart demain matin.", indispo: "Google ne propose pas cette fonction avec ta clé.", panne: "L'IA de Google est surchargée. Réessaie dans quelques minutes.", cle: "La clé Gemini est refusée. Vérifie-la dans les réglages.", ia: "L'IA a répondu, mais sa réponse est illisible. Réessaie." };
 const dire = e => MSG[e?.message] || (e instanceof SyntaxError ? MSG.format : "Quelque chose n'a pas marché. Réessaie.");
 
 /** Prochain minuit en Californie, quand Google remet la limite du jour à zéro. */
@@ -40,6 +40,10 @@ const remise = () => { const [h, m, s] = new Date().toLocaleTimeString("en-GB", 
 const quand = d => `${d.toDateString() === new Date().toDateString() ? "aujourd'hui" : "demain"} vers ${d.toLocaleTimeString("fr-FR", { hour: "numeric", minute: "2-digit" }).replace(":00", "\u00a0h").replace(":", "\u00a0h\u00a0")}`;
 // Titre, ce qui s'est passé, quoi faire et quand. Le reste de l'appli continue toujours de marcher.
 const SOUCIS = {
+  plein: e => ["Ton espace Google est plein", `Google n'accepte plus d'envoi${e.place ? ` : ${e.place}` : ""}. Ta cave reste enregistrée sur ce téléphone.`, "Libère de la place sur one.google.com/storage, puis vide la corbeille de Drive. Touche ensuite « Réessayer »."],
+  cadence: () => ["Trop de demandes à Google Drive", "Ta cave reste enregistrée sur ce téléphone.", "C'est temporaire. L'appli réessaiera toute seule dans quelques minutes."],
+  google: () => ["Google Drive ne répond pas bien", "Ta cave reste enregistrée sur ce téléphone.", "C'est sans doute temporaire. L'appli réessaiera toute seule dans quelques minutes."],
+  interdit: () => ["Google refuse l'accès au fichier", "Ta cave reste enregistrée sur ce téléphone.", "Vérifie que le fichier est partagé en « Éditeur ». Si c'est le cas, envoie une capture du détail technique."],
   minute: e => ["Un peu trop vite", "L'offre gratuite de Google limite le nombre de demandes par minute.", `C'est temporaire. Réessaie dans ${e.attente > 90 ? Math.ceil(e.attente / 60) + " minutes" : e.attente > 5 ? e.attente + " secondes" : "une minute"}.`],
   jour: () => ["Limite du jour atteinte", "L'offre gratuite de Google limite le nombre de demandes par jour.", `C'est temporaire. Elle repart ${quand(remise())}. D'ici là, tu peux tout saisir à la main.`],
   indispo: () => ["Pas disponible avec ta clé", "Google ne propose plus cette fonction, ou pas dans l'offre gratuite.", "Attendre n'y changera rien. Envoie une capture du détail technique pour que ce soit corrigé."],
@@ -62,7 +66,10 @@ const E = { bq: "", sq: "", sd: "", serie: null, minis: {}, humeur: "diner", hq:
 const etat = vide();
 let ecriture = 0;
 const local = () => ecrireLocal(etat).catch(() => dit("Ce téléphone n'a plus de place : la modification n'est pas gardée."));
-const C = creerCave(etat, () => { garderReglages({ sale: 1 }); local(); clearTimeout(ecriture); ecriture = setTimeout(() => synchro(false), E.serieLit ? 20000 : 1000); });
+const C = creerCave(etat, () => { garderReglages({ sale: 1 }); local(); clearTimeout(ecriture); ecriture = setTimeout(() => synchro(false), delai()); });
+// Tout le fichier part à chaque envoi : au-delà de 3 Mo, on regroupe les modifications. Après un refus de Google, on attend la prochaine tentative.
+let echecs = 0, repos = 0;
+const delai = () => Math.max(E.serieLit ? 20000 : drive.taille > 3e6 ? 15000 : 1000, repos - Date.now());
 
 // ---------- Copies datées
 const relireCopies = async () => { E.copies = await copies.lister().catch(() => []); };
@@ -83,15 +90,18 @@ function partagerCle() { const k = etat.reg.pk?.v; if (!R.cle && k) garderReglag
 async function synchro(geste) {
   if (!R.fid) return;
   if (!drive.connecte() && !geste) return pastille();
+  if (geste !== "bouton" && drive.connecte() && repos > Date.now()) return;
   sy = "cours"; pastille();
   try {
     await drive.connexion(); refuse = false;
     await drive.synchroniser(etat, async () => { await local(); if (!saisie() && !E.ajout && !E.cadre) dessiner(); });
-    sy = ""; partagerCle(); if (geste === "bouton") dit("Cave synchronisée avec Drive.");
-    if (R.sale) { clearTimeout(ecriture); ecriture = setTimeout(() => synchro(false), 1000); } // modifié pendant l'envoi
+    sy = ""; echecs = repos = 0; partagerCle(); if (geste === "bouton") dit("Cave synchronisée avec Drive.");
+    if (R.sale) { clearTimeout(ecriture); ecriture = setTimeout(() => synchro(false), delai()); } // modifié pendant l'envoi
   } catch (e) {
     if (["reseau", "session"].includes(e.message)) sy = ""; else { sy = "erreur"; SY.err = dire(e); }
     if (["refus", "fenetre"].includes(e.message)) refuse = true;
+    if (["plein", "cadence", "google", "interdit"].includes(e.message)) { const ms = Math.min(60e3 * 2 ** echecs++, 30 * 60e3); repos = Date.now() + ms; clearTimeout(ecriture); ecriture = setTimeout(() => synchro(false), ms + 50); }
+    if (e.message === "plein") try { const q = await drive.espace(), go = x => (x / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 1 }); if (q && q.pris > .9 * q.total) e.place = `${go(q.pris)} Go pris sur ${go(q.total)}`; } catch { }
     if (geste === "bouton") expliquer(e, () => synchro("bouton"));
   }
   pastille();
