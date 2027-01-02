@@ -222,9 +222,9 @@ async function chercherCode(c) {
   if (E.codeLit === c) E.codeLit = ""; if (E.code === c && route()[0] === "ajout" && !E.ajout && !$("#lecteur").open) dessiner(); return x?.e === "trouve" ? x : null;
 }
 /** Code-barres lu : le vin est connu, ou bien on retient le code pour la photo qui suit. */
-function codeLu(c) {
+function codeLu(c, photos) {
   const L = parCode(c); E.code = L.length ? "" : c;
-  if (!L.length) chercherCode(c); if (L.length) { E.ajout = { w: neuf(), code: c, trouve: L.map(w => w.id) }; dernier = ""; if (L.length === 1) return reconnue(L[0].id); }
+  if (!L.length) chercherCode(c); if (L.length) { E.ajout = { w: neuf(), code: c, trouve: L.map(w => w.id), ...photos }; dernier = ""; if (L.length === 1) { reconnue(L[0].id); if (photos?.p2) photoDos(photos.p2, L[0].id); return; } }
   if (route()[0] === "ajout") dessiner(); else aller("ajout");
 }
 /** Ouvre la fiche de la bouteille reconnue. E.vu garde la photo et la fiche d'avant, pour pouvoir revenir en arrière. */
@@ -250,10 +250,12 @@ const viseFini = async A => { while (A.vise && (ouvre || $("#lecteur").open)) aw
 /** Deux photos choisies ensemble : l'IA dit laquelle est devant. Sinon, l'ordre choisi est gardé. */
 async function deuxPhotos(p, q) {
   if (cle() && navigator.onLine) try { dit("Je regarde laquelle est devant…"); const F = await trierPhotos([await miniature(p), await miniature(q)], cle()); if (F[0] === "b" && F[1] === "a") [p, q] = [q, p]; } catch { }
+  else if ((await codes(await imageDe(p.src))).length && !(await codes(await imageDe(q.src))).length) [p, q] = [q, p]; // sans IA : le code-barres est presque toujours derrière
   $("#toast").hidden = true; return photographier(p, q);
 }
 async function photographier(p, p2) {
-  const [c] = await codes(await imageDe(p.src)); if (c) { if (parCode(c).length && c !== E.code) return codeLu(c); E.code = c; chercherCode(c); }
+  let [c] = await codes(await imageDe(p.src)); if (!c && p2) [c] = await codes(await imageDe(p2.src));
+  if (c) { if (parCode(c).length && c !== E.code) return codeLu(c, p2 && { ph: await carre(p), p2 }); E.code = c; chercherCode(c); }
   if (!cle() || !navigator.onLine) return cadrer(p, "", p2);
   const debut = Date.now(), A = E.ajout = { attend: 1, src: p.src, p, p2, code: E.code, w: neuf() }; dessiner();
   try {
@@ -395,8 +397,9 @@ async function lireEnAttente() {
   try {
     for (const w of C.vins().filter(w => w.todo && w.ph)) {
       const l = await lireEtiquette(w.ph, cle()), i = new Image(); i.src = w.ph; await i.decode(); const net = await decoupe({ src: w.ph, w: i.width, h: i.height }, l.contour), a = C.vin(w.id); if (!a?.todo) continue;
+      const d = a.to && l.n ? await lireDos(a.to, cle(), l.c, l.zb) : null; if (!C.vin(w.id)?.todo) continue; // le dos photographié en même temps
       if (!l.n) { C.poser([["vins", { ...a, n: "Étiquette illisible", todo: 0 }]]); continue; }
-      C.poser([["vins", { ...a, n: l.n, y: l.y, c: l.c, r: l.r, cl: l.cl, acc: l.acc, tk: l.tk, vg: l.vg, ...(l.zb ? { zb: l.zb } : {}), ...(net ? { ph: net, pf: 1 } : {}), todo: 0 }]]); ficheAuto(w.id); dit("Étiquette lue : " + l.n); if (!saisie()) dessiner();
+      const lu = { ...a, n: l.n, y: l.y, c: l.c, r: l.r, cl: l.cl, acc: l.acc, tk: l.tk, vg: l.vg, ...(l.zb ? { zb: l.zb } : {}), ...(net ? { ph: net, pf: 1 } : {}), todo: 0 }; C.poser([["vins", d ? { ...avecDos(lu, d, code13(d.code), "", a.to), tp: a.tp } : lu]]); ficheAuto(w.id); dit("Étiquette lue : " + l.n); if (!saisie()) dessiner();
     }
   } catch { } finally { lecture = false; }
 }
@@ -1038,7 +1041,7 @@ const A = {
     dessiner(); scrollTo(0, 0); dit(`${pl(P.length, "bouteille")} ${P.length > 1 ? "placées" : "placée"} sur le plan.${reste ? " Reste " + reste + " à identifier ou sans place." : ""}`, () => { u(); if (T.length) C.poser(avant); });
   },
   memeVin(d) { const B = bouteilles(d.id, E.ajout.q || 1), w = C.vin(d.id); C.poser([...B, ...((!w.ph || w.pw) && E.ajout.ph ? [["vins", { ...w, ph: E.ajout.ph, pf: E.ajout.pf, pw: null }]] : [])]); E.ajout = null; brouillon = null; ranger(B.map(b => b[1].id)); },
-  plusTard() { const p = E.ajout; ajouter({ ...neuf(), n: "Étiquette à lire", ph: p.ph, todo: 1 }, p.q || 1); },
+  plusTard() { const p = E.ajout; ajouter({ ...neuf(), n: "Étiquette à lire", ph: p.ph, to: p.w.to, tp: p.w.tp, todo: 1 }, p.q || 1); },
   async cadre() {
     const c = E.cadre, m = Math.min(c.w, c.h) / c.z, ph = await decouper(c.src, (c.w - m) / 2 - c.x * m, (c.h - m) / 2 - c.y * m, m), p = { src: c.src, w: c.w, h: c.h }; E.cadre = null;
     if (c.id === "ajout") { Object.assign(E.ajout, { ph, brut: ph, net: "", pf: false }); history.back(); } else if (c.id) { const u = C.poser([["vins", { ...C.vin(c.id), ph, pf: 0, pw: null }]]); history.back(); dit("Photo enregistrée.", u); }
