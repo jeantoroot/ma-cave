@@ -223,7 +223,7 @@ export function ajouts(etat, neufs, permis = []) {
   return [...V.map(w => ["vins", w]), ...Object.values(d.bts).filter(b => !b.del && !b.s && !pris(etat.bts[b.id]) && la(b.w)).map(b => ["bts", { ...b, k: "" }])];
 }
 
-const nu = s => norm(s).replace(/\b(aoc|aop|igp|appellation|controlee|protegee|d'origine)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+export const nu = s => norm(s).replace(/\b(aoc|aop|igp|appellation|controlee|protegee|d'origine)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
 const GOUT = { gd: "d", gp: "p", gm: "m", ga: "a" };
 /** Valeurs d'un champ qui peuvent servir de filtre. Les cépages sont séparés, sans leur pourcentage. */
 export function valeursDe(w, k) {
