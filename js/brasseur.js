@@ -28,14 +28,14 @@ const sien = (w, p) => { const h = hote(p.u).replace(/[^a-z0-9]/g, ""); return m
 /** Les pages utiles, producteur en tête. */
 export const tri = (w, L) => L.filter(p => parleBoisson(w, p)).sort((a, b) => sien(w, b) - sien(w, a)).slice(0, 5);
 
-const nombre = s => Number(String(s ?? "").replace(",", ".").replace(/[^\d.]/g, "")) || 0, ecritNombre = n => String(n).replace(".", "[.,]");
+const nombre = s => Number(String(s ?? "").replace(",", ".").replace(/[^\d.]/g, "")) || 0, ecritNombre = n => Number.isInteger(n) ? n + "(?:[.,]0+)?" : String(n).replace(".", "[.,]") + "0*";
 /** Une lecture par page, dans l'ordre : la première valeur vraiment écrite l'emporte. */
 export function prouver(w, L, D) {
   const g = w.zb.g, r = { zb: { g }, tk: {}, vg: {}, de: {} };
   for (const d of [...(Array.isArray(D) ? D : [])].sort((a, b) => a.page - b.page)) {
-    const p = L[d.page - 1]; if (!p) continue; const t = plat(p.t + " " + p.c), dans = s => plat(s).trim().length > 2 && t.includes(plat(s)), note = k => { r.de[k] = { t: p.t, u: p.u }; };
+    const p = L[d.page - 1]; if (!p || !parleBoisson(w, p)) continue; const t = plat(p.t + " " + p.c), dans = s => plat(s).trim().length > 2 && t.includes(plat(s)), note = k => { r.de[k] = { t: p.t, u: p.u }; };
     const deg = nombre(d.degre), ibu = Math.round(nombre(d.ibu)), st = dans(d.type) ? styleDe(g, d.type) : "", ar = String(d.aromes || "").split(/[,;]/).map(s => s.trim()).filter(dans).slice(0, 5).join(", ").slice(0, 120);
-    if (!r.tk.deg && deg > 0 && deg <= (g === "s" ? 90 : 75) && new RegExp(`(^|[^\\d.,])${ecritNombre(deg)}0?\\s*(%|°(?!\\s*c))`, "i").test(p.c)) { r.tk.deg = String(deg).replace(".", ","); note("deg"); }
+    if (!r.tk.deg && deg > 0 && deg <= (g === "s" ? 90 : 75) && new RegExp(`(^|[^\\d.,])${ecritNombre(deg)}\\s*(%|°(?!\\s*c))`, "i").test(p.c)) { r.tk.deg = String(deg).replace(".", ","); note("deg"); }
     if (g === "b" && !r.zb.i && ibu > 0 && ibu < 200 && new RegExp(`(^|\\D)${ibu}\\s*ibu|ibu\\W{0,4}${ibu}(\\D|$)`, "i").test(p.c)) { r.zb.i = ibu; note("i"); }
     if (!r.zb.t && st) { r.zb.t = st; note("t"); } if (!r.zb.ar && ar) { r.zb.ar = ar; note("ar"); }
     if (!r.vg.nom && dans(d.producteur)) { r.vg.nom = String(d.producteur).trim().slice(0, 100); note("vn"); } if (!r.r && dans(d.origine)) { r.r = String(d.origine).trim().slice(0, 80); note("r"); }
@@ -44,6 +44,7 @@ export function prouver(w, L, D) {
 const lus = w => ({ deg: w.tk?.deg, i: w.zb.i, t: w.zb.t, ar: w.zb.ar, vn: w.vg?.nom, r: w.r });
 /** La fiche complétée, seulement dans ses cases vides, avec la page de chaque groupe de valeurs. L'étiquette pourra toujours corriger ce qui vient du web. */
 export function poserWeb(w, r, t = Date.now()) {
+  if (w.zb.m && r.zb.i) r = { ...r, zb: { ...r.zb, i: 0 } }; // l'étiquette a déjà dit son amertume, en mots
   const n = completerBoisson(w, r, true), A = lus(w), B = lus(n), K = Object.keys(B).filter(k => A[k] !== B[k] && r.de[k]), v = { ...(w.zb.wb?.v || {}), ...Object.fromEntries(K.map(k => [k, String(B[k])])) }, S = [...(w.zb.wb?.s || []), ...K.map(k => r.de[k])].filter((x, i, L) => L.findIndex(y => y.u === x.u) === i).slice(0, 3);
   n.zb = boissonSure({ ...n.zb, wb: { d: t, v, s: S } }); return n;
 }

@@ -26,3 +26,14 @@ test("l'étiquette revue dans l'inventaire corrige aussi le web ; une origine ab
   const n = { ...w, tk: { deg: "6,5" }, vg: { nom: "Gorille" }, r: "Bretagne", zb: { ...w.zb, i: 22, ar: "miel", wb: { d: 5, v: { deg: "6,5", vn: "Gorille", r: "Bretagne" }, s: [] } } }, l = { n: "La Gorille Blonde", r: "Nord", tk: { deg: "8" }, vg: { nom: "Zéphyr" }, zb: { g: "b", t: "blonde" } };
   const a = completerDevant(n, l); assert.equal(a.tk.deg, "8"); assert.equal(a.vg.nom, "Zéphyr"); assert.equal(a.r, "Nord"); assert.equal(completerDevant({ ...n, tk: { deg: "7" } }, l).tk.deg, "7"); assert.ok(!manque(n)); assert.ok(manque({ ...n, r: "" }));
 });
+test("6 % s'écrit aussi 6,0 %, mais pas 60 %", () => {
+  const lit = (c, degre) => prouver(w, [P("La Gorille Blonde", "https://x.fr/", c)], [{ page: 1, degre }]).tk.deg;
+  assert.equal(lit("Alcool 6,0 % vol", "6.0"), "6"); assert.equal(lit("Alcool 6.00% vol", "6"), "6"); assert.equal(lit("Alcool 6,50 % vol", "6,5"), "6,5"); assert.equal(lit("60 % d'orge", "6"), undefined); assert.equal(lit("Alcool 6,5 % vol", "6"), undefined);
+});
+test("l'amertume de l'étiquette, même en mots, passe avant l'IBU du web", () => {
+  const r = prouver(w, [site], [{ page: 1, ibu: "22" }]); assert.equal(poserWeb({ ...w, zb: { ...w.zb, m: 1 } }, r).zb.i, undefined);
+  const d = completerBoisson(poserWeb(w, r), { zb: { g: "b", t: "blonde", m: 3 } }); assert.equal(d.zb.i, undefined); assert.equal(d.zb.m, 3); assert.equal(completerBoisson({ ...w, zb: { ...w.zb, i: 22 } }, { zb: { g: "b", m: 3 } }).zb.i, 22);
+});
+test("fiche modifiée pendant la recherche : les pages de l'ancienne ne servent plus", () => {
+  const s = a => ({ id: "s", n: "Glen Exemple", r: "", tk: {}, vg: {}, zb: { g: "s", t: "whisky", a } }), L = [P("Glen Exemple 12 ans", "https://x.fr/p", "43 % vol")], D = [{ page: 1, degre: "43" }]; assert.equal(prouver(s(12), L, D).tk.deg, "43"); assert.equal(prouver(s(18), L, D).tk.deg, undefined);
+});
