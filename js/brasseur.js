@@ -49,4 +49,4 @@ export function poserWeb(w, r, t = Date.now()) {
   n.zb = boissonSure({ ...n.zb, wb: { d: t, v, s: S } }); return n;
 }
 /** Une recherche, gardée un temps sur l'appareil. */
-export const pagesBoisson = (conf, w, o) => chercherPages(conf, w, { q: `${w.n}${w.vg?.nom && !mots(w.vg.nom).every(m => mots(w.n).includes(m)) ? " " + w.vg.nom : ""}${w.zb.a && !plat(w.n).includes(` ${w.zb.a} `) ? ` ${w.zb.a} ans` : ""} ${QUOI[w.zb.g] || ""} degré alcool style arômes`, m: 15, x: REPERES }, o);
+export const pagesBoisson = (conf, w, { prix, ...o } = {}) => chercherPages(conf, w, { q: `${w.n}${w.vg?.nom && !mots(w.vg.nom).every(m => mots(w.n).includes(m)) ? " " + w.vg.nom : ""}${w.zb.a && !plat(w.n).includes(` ${w.zb.a} `) ? ` ${w.zb.a} ans` : ""} ${QUOI[w.zb.g] || ""} degré alcool style arômes${prix ? " prix" : ""}`, m: prix ? 20 : 15, x: prix ? ["€", ...REPERES] : REPERES }, o);
