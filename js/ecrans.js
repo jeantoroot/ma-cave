@@ -22,7 +22,7 @@ import { decoder, infos, periode } from "./carte.js";
 import { vueStats, vueComposition } from "./stats.js";
 import { vuePortrait } from "./portrait.js";
 
-export const VERSION = "0.45";
+export const VERSION = "0.46";
 export const AN = new Date().getFullYear();
 const ST = { past: ["Sans tarder", "#e0552b"], ok: ["À point", "#6f9a1c"], wait: ["À garder", "#5e6fc4"], unk: ["À préciser", "#83727b"] };
 export const PLATS = { R: ["Viande rouge grillée ou en sauce", "Volaille rôtie", "Fromages à pâte pressée"], B: ["Poisson ou fruits de mer", "Volaille à la crème", "Fromage de chèvre ou comté"], P: ["Grillades et salades", "Cuisine épicée douce", "Tartes salées"], S: ["Apéritif", "Fruits de mer", "Gougères et fromages doux"], D: ["Fromage bleu", "Dessert aux fruits", "Foie gras"], O: ["Cuisine épicée", "Fromages affinés", "Volaille aux épices"] };
@@ -286,6 +286,7 @@ ${voletEtiquette(w, id)}</div>
 ${blocSuppr(w, id)}</div>`;
   };
 
+  const pourStats = () => ({ C, E, R, an: AN, item, titre, retour, essai, COUL, pic });
   const V = {
     accueil() {
       if (!C.enCave().length && !C.sorties().length) return bienvenue();
@@ -365,9 +366,7 @@ ${B.bouge.length ? `<section class="sec"><h2>${pl(B.bouge.length, "bouteille")} 
 ${B.plus.length ? `<section class="sec"><h2>${pl(B.plus.length, "bouteille")} en plus</h2>${B.plus.map(p => bloc(p, `Vue : ${esc(nomLieu(p.l))}`, `<span class="row"><button class="txt" style="padding-left:0" data-a="invAjouter" data-v="${i.plus.indexOf(p)}">L'ajouter</button><button class="txt" data-a="invIgnorer" data-v="${i.plus.indexOf(p)}">Ignorer</button></span>`)).join("")}</section>` : ""}
 <button class="btn ${rien ? "go " : ""}wide" style="margin-top:20px" data-a="invFin">Terminer l'inventaire</button></div>`;
     },
-    portrait() { return vuePortrait({ C, E, R, an: AN, item, titre, retour, essai, COUL, pic }); },
-    composition() { return vueComposition({ C, E, an: AN, item, titre, retour, essai, COUL }); },
-    stats() { return vueStats({ C, E, an: AN, item, titre, retour, essai, COUL }); },
+    portrait() { return vuePortrait(pourStats()); }, composition() { return vueComposition(pourStats()); }, stats() { return vueStats(pourStats()); },
     casiers() {
       const RK = C.casiers(), plan = C.plan(), pas = (r, t, d) => `<div class="step">${t}<span><button data-a="taille" data-id="${r.id}" data-d="${d}" data-v="-1" aria-label="${t}, ${esc(r.n)} : moins">−</button><output>${r[d]}</output><button data-a="taille" data-id="${r.id}" data-d="${d}" data-v="1" aria-label="${t}, ${esc(r.n)} : plus">+</button></span></div>`;
       return `<section class="hero" style="padding-bottom:${RK.length ? 0 : 26}px"><div class="w">${retour("Ma cave")}<h1>Mes casiers</h1><p style="margin-top:6px">${RK.length ? "Fais glisser chaque casier là où il est chez toi. Règle sa taille plus bas." : "Ajoute ton premier casier, puis règle sa taille."}</p></div>${RK.length ? `<div class="w" style="padding-inline:6px;margin-top:10px">${piece(RK, dess(), true)}</div>` : ""}</section>
