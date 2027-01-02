@@ -18,3 +18,10 @@ test("seulement les sites connus, et une seule médaille possible", () => {
   const u = "https://results.concoursmondial.com/en/results/2014/1-chateau-test-hautbois-2012"; assert.equal(primesDans(w, page("Château Test Hautbois 2012 • Concours Mondial de Bruxelles", u, ok))[0].s, "Concours Mondial de Bruxelles 2014"); assert.equal(primesDans(w, page("Château Test Hautbois 2012 • Concours Mondial de Bruxelles", u, "Gold medal, Silver medal")).length, 0);
 });
 test("jamais de doublon, une recherche par an", () => { const p = { d: "1 étoile", s: "Guide", u: "https://a.fr" }; assert.equal(joindre([p], [p]).length, 1); assert.ok(aPrimer(haut)); assert.ok(!aPrimer({ ...haut, od: Date.now() })); assert.ok(!aPrimer({ ...haut, y: 0 })); });
+test("macarons : couleur et concours lisibles, pas une année d'avant le vin", async () => {
+  const { macarons } = await import("../js/primes.js"), m = (concours, couleur, annee, p = {}) => ({ concours, couleur, annee, photo: 1, cadre: [1, 2, 300, 400], ...p });
+  assert.deepEqual(macarons([m("Concours Fictif de Paris 2021", "or", 2021)], 2020), [{ d: "Médaille d'or", s: "Concours Fictif de Paris 2021", v: 1, b: [1, 2, 300, 400] }]);
+  assert.equal(macarons([m("", "or", 2021), m("Concours Fictif", "autre", 2021), m("Exposition Fictive", "or", 1900), m("Concours Fictif", "argent", 2015)], 2020).length, 0);
+  assert.equal(joindre([{ d: "Médaille d'or", s: "Concours Fictif 2021", u: "https://a.fr" }], [{ d: "Médaille d'or", s: "Concours Fictif de Paris 2021", im: "x" }]).length, 1);
+  assert.equal(joindre([{ d: "Médaille d'or", s: "Concours Fictif 2021", u: "" }], [{ d: "Médaille d'argent", s: "Autre Concours 2022", u: "" }]).length, 2);
+});

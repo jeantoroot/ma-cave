@@ -51,8 +51,16 @@ export function primesDans(w, L) {
   }
   return R.slice(0, 4);
 }
+/** La même distinction, même si la page et le macaron nomment le concours un peu différemment. */
+const pareille = (a, b) => { if (a.u && a.u === b.u) return true; if (a.d !== b.d) return false; const M = x => plat(x.s).split(" ").filter(m => m.length > 2), A = M(a), B = M(b), an = L => L.find(m => /^20\d\d$/.test(m)) || "", [p, g] = A.length < B.length ? [A, B] : [B, A]; return (!an(A) || !an(B) || an(A) === an(B)) && p.filter(m => !/^20\d\d$/.test(m)).length > 0 && p.filter(m => !/^20\d\d$/.test(m)).every(m => g.includes(m)); };
 /** Ajoute sans doublon : ce qui était déjà prouvé reste. */
-export const joindre = (A = [], B = []) => [...A, ...B.filter(b => !A.some(a => a.u === b.u || a.d === b.d && a.s === b.s))].slice(0, 4);
+export const joindre = (A = [], B = []) => B.reduce((L, b) => L.some(a => pareille(a, b)) ? L : [...L, b], A).slice(0, 4);
+/** Macarons lus sur la bouteille. Il faut la couleur et le nom du concours ; une année d'avant le vin parle d'une autre récolte. Renvoie { d, s, v: numéro de la photo, b: cadre }. */
+export function macarons(M, y) {
+  const D = { "grand or": "Grande médaille d'or", or: "Médaille d'or", argent: "Médaille d'argent", bronze: "Médaille de bronze" }, R = [];
+  for (const m of Array.isArray(M) ? M : []) { const s = String(m?.concours || "").replace(/\b(19|20)\d\d\b/g, "").replace(/\s+/g, " ").trim().slice(0, 64), a = Number(m?.annee) || 0, d = D[m?.couleur]; if (!d || plat(s).length < 4 || a && (a < (y || 1990) || a > new Date().getFullYear())) continue; const x = { d, s: a ? `${s} ${a}` : s, v: Number(m.photo) || 1, b: Array.isArray(m.cadre) && m.cadre.length === 4 && m.cadre.every(n => n >= 0 && n <= 1000) ? m.cadre : null }; if (!R.some(r => pareille(r, x))) R.push(x); }
+  return R.slice(0, 4);
+}
 /** À chercher : jamais fait, ou il y a presque un an. Sans millésime, aucune distinction ne peut être prouvée. */
 export const aPrimer = w => !w.todo && !!w.n && !!w.y && !(w.od > Date.now() - 330 * 864e5);
 /** Court, pour la fiche : « Argent, Concours de Bordeaux 2013 ». */

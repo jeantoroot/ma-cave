@@ -46,7 +46,7 @@ export function resaSure(x) {
   const d = /^\d{4}-\d\d-\d\d$/.test(x.d || "") && !isNaN(Date.parse(x.d)) ? x.d : "", o = txt(x.o, 60).trim(), t = txt(x.t, 400).trim();
   return o || d || t ? { o, d, t, ...(i ? { i } : {}), ...(x.m ? { m: 1 } : {}) } : null;
 }
-const primesSures = L => (Array.isArray(L) ? L : []).slice(0, 4).map(p => ({ d: txt(p?.d, 40).trim(), s: txt(p?.s, 80).trim(), u: lien(p?.u) })).filter(p => p.d && p.s && p.u);
+const primesSures = L => (Array.isArray(L) ? L : []).slice(0, 4).map(p => ({ d: txt(p?.d, 40).trim(), s: txt(p?.s, 80).trim(), u: lien(p?.u), ...(imageSure(p?.im) && p.im.length < 4e4 ? { im: p.im } : {}) })).filter(p => p.d && p.s && (p.u || p.im)); // une page, ou la photo du macaron
 const questionsSures = L => (Array.isArray(L) ? L : []).slice(-8).map(q => ({ k: q?.k, v: txt(q?.v, 120).trim(), t: txt(q?.t, 120), u: lien(q?.u), ...(q?.non ? { non: 1 } : {}) })).filter(q => ["app", "cep", "deg", "vn", "r"].includes(q.k) && q.v);
 /** Prix en ligne des recherches précédentes, pour suivre leur évolution. */
 const anciens = L => (Array.isArray(L) ? L : []).slice(-12).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), y: nb(p?.y, 2200) })).filter(p => p.d && p.v);
@@ -172,7 +172,7 @@ export function completer(etat, brut) {
     const w = etat.vins[x.id]; if (!w || w.del) continue; const n = { ...w };
     for (const k of ["y", "c", "r", "b"]) if (x[k] && (!n[k] || intacte(w) && k !== "b")) n[k] = x[k]; // intacte : fiche importée, jamais retouchée
     if (x.ph && x.ph !== w.ph && (!w.ph || w.pw && x.pw && brut.vins[x.id]?.rem)) Object.assign(n, { ph: x.ph, pf: x.pf, pw: x.pw }); // jamais à la place d'une photo ; « rem » : meilleure que l'image du web en place
-    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => q.u === p.u))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
+    if (!n.acc.length) n.acc = x.acc; if (x.no && !w.no) n.no = x.no; if (x.rc) n.rc = 1; if (x.or) n.or = [...(w.or || []), ...x.or.filter(p => !(w.or || []).some(q => p.u ? q.u === p.u : q.d === p.d && q.s === p.s))].slice(0, 4); if (x.ta && !w.ta) n.ta = x.ta; if (x.si && !w.si) n.si = x.si; if (x.tz && !n.y) n.tz = 1; if (x.tw && !n.y && !w.tw && !["moi", "dos"].includes(w.fe)) Object.assign(n, { tw: x.tw, fe: x.fe, fx: x.fx }); if (x.to && !w.to) n.to = x.to;
     // Une fiche importée remplit les vides, et remplace seulement des cépages qui n'étaient qu'estimés.
     if (x.tk.cep && (!w.tk?.cep || w.te && !x.te)) { n.tk = { ...n.tk, cep: x.tk.cep }; n.te = x.te; }
     const vides = (a, b) => Object.fromEntries(Object.keys(b).map(k => [k, a?.[k] || b[k]])), change = (a, b) => Object.keys(b).some(k => b[k] !== (a?.[k] || "")), tk = vides(n.tk, x.tk), vg = vides(n.vg, x.vg);

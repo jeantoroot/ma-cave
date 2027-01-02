@@ -7,7 +7,7 @@ import * as drive from "./drive.js";
 import { aNoter, proposer, maPeriode, reprendre } from "./apres.js";
 import * as copies from "./copies.js";
 import { fondre, profil } from "./profil.js";
-import { primesDans, joindre, aPrimer } from "./primes.js";
+import { primesDans, joindre, aPrimer, macarons } from "./primes.js";
 import { file, garder, photo, retirer, rate } from "./photos.js";
 import * as serie from "./serie.js";
 import { bip, preparerSon } from "./son.js";
@@ -509,13 +509,18 @@ async function serieDevant(x) {
   const plus = []; if (x.b.length > 1) for (const q of x.b.slice(0, 4)) { const o = await serie.lireCle("p" + q); if (o) plus.push(o.src); } const V = plus.length ? [p.src, ...plus] : p.src;
   let l = await lireEtiquette(V, cle()); if (!l.n) { const m = await lireEtiquette(await eclaircie(p.src), cle()); if (m.n) l = m; } // trop sombre : un deuxième essai, ombres débouchées
   let K = l.contour, net = await decoupe(p, K); if (!net) try { K = await situer(p.src, cle(), "devant"); net = await decoupe(p, K); } catch { }
-  const ph = net || await carre(p, l.contour), autre = net ? await decoupe(p, K, undefined, R.lumiere === 0) : ""; await serie.mettre("r" + x.id, { l, ph, pf: net ? 1 : 0, autre });
+  const med = await photosMedailles(l.med, l.y, [p.src, ...plus]), ph = net || await carre(p, l.contour), autre = net ? await decoupe(p, K, undefined, R.lumiere === 0) : ""; await serie.mettre("r" + x.id, { l, ph, pf: net ? 1 : 0, autre, med });
   E.minis[x.a] = (await miniature({ src: ph })) || ph; await serie.mettre("m" + x.a, E.minis[x.a]); x.r = 0; x.net = net ? 1 : 0; x.lum = net ? R.lumiere === 0 ? 2 : 1 : 0; x.lu = { n: l.n, y: l.y, c: l.c }; const d = serie.decider(l, x.c, connus(), id => C.enCave(id).length); if (x.e !== "att" || !E.serie?.L.includes(x)) return; x.C = d.L; if (d.w) await serieEst(x, d.w); else x.e = "doute";
+}
+/** Les macarons lisibles, chacun avec sa photo recadrée : c'est la preuve montrée sur la fiche. */
+async function photosMedailles(M, y, P) {
+  const R = []; for (const { d, s, v, b } of macarons(M, y)) { const i = await imageDe(P[v - 1] || P[0]), B = b && b[2] - b[0] > 15 && b[3] - b[1] > 15 ? b : [0, 0, 1000, 1000], c = Math.min(i.width, i.height, Math.max((B[3] - B[1]) / 1000 * i.width, (B[2] - B[0]) / 1000 * i.height) * 1.15), cx = (B[1] + B[3]) / 2000 * i.width, cy = (B[0] + B[2]) / 2000 * i.height;
+    R.push({ d, s, im: await decouper(i.src, Math.max(0, Math.min(i.width - c, cx - c / 2)), Math.max(0, Math.min(i.height - c, cy - c / 2)), c, 220) }); } return R;
 }
 /** Toutes les vues du dos en une seule lecture. La meilleure sert de photo. Le résultat est gardé, pour ne pas demander deux fois. */
 async function lireLesDos(x, coul) {
   const de = x.b.join(), P = []; for (const q of x.b.slice(0, 5)) { const p = await serie.lireCle("p" + q); if (p) P.push({ q, p }); } if (!P.length) return null; const vu = await serie.lireCle("d" + x.id); if (vu?.de === de) { const o = P.find(o => o.q === vu.q); if (o) return { d: vu.d, p: o.p }; }
-  const d = await lireDos(P.length > 1 ? P.map(o => o.p.src) : P[0].p.src, cle(), coul), o = P[P.length > 1 ? d.v - 1 : 0] || P[0]; await serie.mettre("d" + x.id, { de, q: o.q, d }); return { d, p: o.p };
+  const d = await lireDos(P.length > 1 ? P.map(o => o.p.src) : P[0].p.src, cle(), coul), o = P[P.length > 1 ? d.v - 1 : 0] || P[0]; d.med = await photosMedailles(d.med, d.y, P.map(o => o.p.src)); await serie.mettre("d" + x.id, { de, q: o.q, d }); return { d, p: o.p };
 }
 /** Le doute vient souvent de l'année, absente devant : on la cherche au dos avant de poser la question. */
 async function serieParDos(x) {
@@ -524,14 +529,14 @@ async function serieParDos(x) {
 }
 /** Ce vin est bien celui-là : la bouteille est comptée, ses photos vont sur la fiche. */
 async function serieEst(x, id) {
-  const w = C.vin(id), r = await serie.lireCle("r" + x.id); if (!w) return; const n = serie.completerDevant(w, r?.l, x.c);
+  const w = C.vin(id), r = await serie.lireCle("r" + x.id); if (!w) return; const n = serie.completerDevant(w, r?.l, x.c); if (r?.med?.length) n.or = joindre(w.or, r.med);
   const jumelle = E.serie.L.some(y => y !== x && y.e === "ok" && y.w === id && y.pf); if (r && !(jumelle && !r.pf)) Object.assign(n, { ph: r.ph, pf: r.pf, pw: null });
   await serieNoter(x, w, n); Object.assign(x, { e: "ok", w: id, pf: r?.pf || 0, d: x.b.length ? 1 : 0, r: 0 }); if (R.photosDoute?.[id]) { const { [id]: _, ...D } = R.photosDoute; garderReglages({ photosDoute: D }); } if (!x.d) await serieMenage(x);
 }
 /** Enregistre la fiche et retient ce qui a changé, pour pouvoir revenir en arrière. */
 async function serieNoter(x, w, n) { const e = serie.ecart(w, n); if (!Object.keys(e.ap).length) return; C.poser([["vins", n]]); const v = C.vin(w.id), L = await serie.lireCle("u" + x.id) || [], f = Object.fromEntries(Object.keys(e.ap).map(k => [k, v[k]])); await serie.mettre("u" + x.id, [...L, { av: e.av, ap: f }]); }
 async function serieDos(x) {
-  const w0 = C.vin(x.w), o = w0 && await lireLesDos(x, w0.c); if (o) { const { d, p } = o, entier = await petite(p.src), net = await dosNet(p, d.contour), w = C.vin(x.w); if (!w || x.e !== "ok") return; await serieNoter(x, w, avecDos(w, d, x.c[0] || code13(d.code), net, entier)); }
+  const w0 = C.vin(x.w), o = w0 && await lireLesDos(x, w0.c); if (o) { const { d, p } = o, dos = d.v !== 0, entier = dos ? await petite(p.src) : "", net = dos ? await dosNet(p, d.contour) : "", w = C.vin(x.w); if (!w || x.e !== "ok") return; const n = avecDos(w, d, x.c[0] || code13(d.code), net, entier); if (!dos) Object.assign(n, { to: w.to, tp: w.tp }); if (d.med?.length) n.or = joindre(w.or, d.med); await serieNoter(x, w, n); }
   x.d = 0; await serieMenage(x);
 }
 /** Les grandes photos ne servent plus une fois la fiche complétée. La lecture reste, pour corriger une erreur. */
@@ -552,7 +557,7 @@ async function vifPhoto(image, brute) {
   return vifEnFile(async () => {
     let p = image; if (brute) try { p = await charger(brute); } catch { } if (R.galerie) await galerieGarder(brute || new Blob([Uint8Array.from(atob(image.src.split(",")[1]), c => c.charCodeAt(0))], { type: "image/jpeg" }), t, k);
     const S = E.serie ||= serie.neuve(), y = await serieStocker(p); let x = S.L.find(x => x.id === id);
-    if (k === "a") S.L.push({ id, a: y.p, b: [], c: [...new Set([y.c, c].filter(Boolean))], e: cle() ? "att" : "doute", C: [], w: "", d: 0 }); else if (x) { x.b.push(y.p); x.c = [...new Set([...x.c, y.c, c].filter(Boolean))]; x.dv = 0; if (x.e === "ok") x.d = 1; }
+    S.fini = 0; if (k === "a") S.L.push({ id, a: y.p, b: [], c: [...new Set([y.c, c].filter(Boolean))], e: cle() ? "att" : "doute", C: [], w: "", d: 0 }); else if (x) { x.b.push(y.p); x.c = [...new Set([...x.c, y.c, c].filter(Boolean))]; x.dv = 0; if (x.e === "ok") x.d = 1; }
     await garderSerie(); serieVue(); serieLire();
   });
 }
@@ -704,7 +709,7 @@ const A = {
   async seriePrendre() { await galeriePrete(); seriePrendre(); }, vifSeul() { const F = E.vif; if (F?.e !== "b") return; F.e = "a"; F.n++; F.h.push({ k: "s", id: F.id }); vifPeindre(); }, vifRefaire, vifEncore() { const F = E.vif; if (F?.e !== "a" || !F.h.length) return; F.e = "b"; F.n--; F.h.push({ k: "e", id: F.id }); vifPeindre(); }, async serieFace(d) { const x = E.serie.lot.find(x => x.p === d.id); if (!x) return; x.f = { a: "b", b: "x", x: "a" }[x.f]; x.m = 1; E.serie.lot = serie.alterner(E.serie.lot); dessiner(); await garderSerie(); },
   async serieVider() { const L = E.serie.lot, V = E.serie.vu; E.serie.lot = []; E.serie.vu = []; await garderSerie(); dessiner(); dit(`${pl(L.length, "photo")} retirée${L.length > 1 ? "s" : ""}. Tes photos restent dans ta galerie.`, () => { E.serie.lot = [...L, ...E.serie.lot]; E.serie.vu = [...V, ...E.serie.vu]; garderSerie(); }); },
   async serieCompter() {
-    const S = E.serie, G = serie.grouper(S.lot); S.L.push(...G.map(g => ({ id: uid(), a: g.a.p, b: g.b.map(x => x.p), c: [...new Set([g.a, ...g.b].map(x => x.c).filter(Boolean))], e: cle() ? "att" : "doute", C: [], w: "", d: 0 })));
+    const S = E.serie, G = serie.grouper(S.lot); S.fini = 0; S.L.push(...G.map(g => ({ id: uid(), a: g.a.p, b: g.b.map(x => x.p), c: [...new Set([g.a, ...g.b].map(x => x.c).filter(Boolean))], e: cle() ? "att" : "doute", C: [], w: "", d: 0 })));
     if (!cle()) for (const x of S.L) if (x.e === "doute" && !x.C.length) x.C = parCode(x.c[0]).map(w => w.id);
     const X = S.lot.filter(x => x.f === "x").map(x => x.p); S.lot = []; garderReglages({ photosApres: 0 }); await garderSerie(); await serie.oter(X.flatMap(p => ["p" + p, "m" + p])); dessiner(); scrollTo(0, 0); dit(`${pl(G.length, "bouteille")} à reconnaître.`); serieLire();
   },
@@ -725,6 +730,7 @@ const A = {
     await serie.mettre("r" + x.id, { ...r, ph: r.autre, autre: r.ph }); x.rt = x.rt ? 0 : 1; await serieNoter(x, w, { ...w, ph: r.autre }); await garderSerie(); dessiner(); dit("Étiquette changée.");
   },
   serieAjouter(d) { const u = C.poser(bouteilles(d.id, +d.n)); dessiner(); dit(+d.n > 1 ? "Bouteilles ajoutées, à ranger." : "Bouteille ajoutée, à ranger.", u); },
+  async serieFini(d) { E.serie.fini = +d.v; await garderSerie(); dessiner(); if (+d.v) { const m = $("#smanque"); if (m) { m.open = true; m.scrollIntoView({ block: "start" }); } } },
   async serieFin() { const S = E.serie; E.serie = null; E.minis = {}; await serieFile; await serie.vider(); garderReglages({ invFait: Date.now() }); dessiner(); dit("Inventaire terminé. Tes fiches gardent leurs photos.", () => { E.serie = S; garderSerie(); }); },
   invFin() { garderReglages({ inv: null, invFait: Date.now() }); aller("cave"); dit("Inventaire terminé."); },
   plat(d) { E.plat = d.k === "mer" ? "Fruits de mer" : FAMILLES[d.k].l; E.tourP = 0; dessiner(); }, tournerPlat() { E.tourP += 3; $("#ouvrir").innerHTML = X.ouvrirQuoi(); },
@@ -749,6 +755,7 @@ const A = {
   noter(d) { E.note = E.note === d.id ? "" : d.id; brouillon = null; dessiner(); $("#noteperso")?.focus(); },
   mot(d) { const w = C.vin(d.id); if (!w) return; const L = w.ta || []; C.poser([["vins", { ...w, ta: L.includes(d.v) ? L.filter(m => m !== d.v) : [...L, d.v] }]]); dessiner(); },
   champ(d) { E.champ = E.champ === d.k ? "" : d.k; brouillon = null; dessiner(); $("#chv")?.focus(); },
+  voirMacaron(d) { const p = C.vin(d.id)?.or?.[+d.n]; if (!p?.im) return; const i = document.createElement("img"); i.src = p.im; i.alt = ""; i.style.cssText = "width:min(70vw,280px);border-radius:12px;display:block;margin:auto"; $("#ceimg").replaceChildren(i); $("#cenom").textContent = `${p.d}, ${p.s}. Lue sur ta bouteille.`; $("#ean").showModal(); },
   voirCode(d) { $("#ceimg").innerHTML = codeBarres(d.c); $("#cenom").textContent = d.n; $("#ean").showModal(); }, fermerCode() { $("#ean").close(); }, oterCode(d) { const w = C.vin(d.id), u = C.poser([["vins", { ...w, ean: w.ean.filter(c => c !== d.c) }]]); dessiner(); dit("Code-barres retiré.", u); },
   async repas(d) {
     if (E.repas) return; E.repas = d.id; E.neufs = null; dessiner(); let x;
