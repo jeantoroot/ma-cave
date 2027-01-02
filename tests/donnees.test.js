@@ -71,3 +71,9 @@ test("photos à lui par fichier : remplacent une image du web, jamais la sienne 
   assert.ok(E.vins.a.pw); assert.equal(R.a.ph, im("N")); assert.ok(!R.a.pw); assert.equal(R.a.to, im("D")); assert.equal(R.a.ean.length, 2); assert.equal(R.b.ph, im("B")); assert.equal(R.b.to, im("C")); assert.equal(completer({ ...E, vins: { ...E.vins, ...R } }, f).length, 0);
   const A = ajouts(E, { vins: { a: { id: "a", u: 1, n: "A" }, s: { id: "s", u: 1, n: "S" }, n: { id: "n", u: 1, n: "N" } }, bts: { n1: { id: "n1", u: 1, w: "n" }, s1: { id: "s1", u: 1, w: "s" }, a1: { id: "a1", u: 1, w: "a" } } }); assert.deepEqual(A.map(([t, o]) => t + o.id), ["vinsn", "btsn1", "btsa1"]);
 });
+test("corrections validées : remplacent, vident ce qui tenait à l'ancienne année, jamais ce qu'il a noté", async () => {
+  const { lire, corrections } = await import("../js/donnees.js"), V = { a: { id: "a", u: 5, n: "A", y: 2023, f: 2025, t: 2030, fe: "est", px: { v: 9, d: 5, s: "x", u: "https://x.fr/" }, h: [{ d: 1, v: 7, s: "achat" }, { d: 2, v: 9, s: "x", u: "https://x.fr/" }], tk: { app: "Vieille", deg: "13" } }, b: { id: "b", u: 5, n: "B", y: 2021, f: 2024, t: 2026, fe: "moi" }, c: { id: "c", u: 5, n: "C", y: 2020 } };
+  const E = lire({ app: "ma-cave", v: 1, vins: V, bts: { 1: { id: "1", u: 1, w: "a" }, 2: { id: "2", u: 1, w: "b" } } }), K = { a: { y: 2021, app: "Neuve", deg: "12,5 %" }, b: { y: 0, tz: 1 }, c: { y: 1999 }, zz: { y: 1 } }, r = corrections(E, K);
+  assert.deepEqual(Object.keys(r.V), ["a", "b"]); assert.equal(r.V.a.y, 2021); assert.equal(r.V.a.t, 0); assert.equal(r.V.a.px, null); assert.deepEqual(r.V.a.h.map(p => p.v), [7]); assert.equal(r.V.a.tk.app, "Neuve"); assert.equal(r.V.b.t, 2026); assert.equal(r.V.b.tz, 1); assert.equal(r.T.length, 4);
+  const F = lire({ app: "ma-cave", v: 1, vins: { ...E.vins, ...r.V }, bts: E.bts }); assert.equal(corrections(F, K).T.length, 0);
+});

@@ -191,6 +191,26 @@ export function completer(etat, brut) {
   return R;
 }
 
+const CORR = { n: "Nom", y: "Millésime", c: "Couleur", r: "Région", cl: "Contenance", app: "Appellation", cep: "Cépages", deg: "Degré", vn: "Vigneron" };
+/** Corrections qu'il a validées, lues sur l'étiquette : elles remplacent ce qui est noté. Renvoie les fiches corrigées et ce qui change.
+    Une autre année rend caducs la période, le prix en ligne et les médailles trouvés pour l'ancienne, jamais ce qu'il a noté lui-même. */
+export function corrections(etat, K) {
+  const V = {}, T = []; for (const [id, k] of Object.entries(K || {})) {
+    const w = Object.hasOwn(etat.vins, id) && etat.vins[id]; if (!w || w.del || !k || typeof k !== "object" || !Object.values(etat.bts).some(b => b.w === id && !b.del && !b.s)) continue;
+    const n = { ...w, tk: { ...w.tk }, vg: { ...w.vg } }, L = [], dire = (c, a, b) => L.push(`${CORR[c]} : ${a || "vide"} devient ${b || "vide"}.`);
+    for (const c of ["n", "c", "r", "app", "cep", "deg", "vn"]) {
+      const v = txt(k[c], 160).trim(), [o, p] = c === "vn" ? [n.vg, "nom"] : ["n", "c", "r"].includes(c) ? [n, c] : [n.tk, c]; if (!v || c === "c" && !/^[RBPSDO]$/.test(v) || o[p] === v) continue;
+      dire(c, c === "c" ? COULEURS[o[p]] : o[p], c === "c" ? COULEURS[v] : v); o[p] = v; if (c === "cep") n.te = 0; if (n.qs) n.qs = n.qs.filter(q => q.k !== c);
+    }
+    if (nb(k.cl) && nb(k.cl) !== n.cl) { dire("cl", n.cl && n.cl + " cl", nb(k.cl) + " cl"); n.cl = nb(k.cl); }
+    const y = "y" in k ? nb(k.y, 2200) : k.tz ? 0 : w.y; if (y !== w.y || k.tz && !w.tz) {
+      dire("y", w.y || (w.tz ? "sans millésime" : ""), y || "sans millésime"); n.y = y; n.tz = y ? 0 : 1;
+      if (!["moi", "dos"].includes(w.fe)) Object.assign(n, { f: 0, t: 0, tw: null, fe: "", fx: "", fs: [], po: null }); Object.assign(n, { px: null, pd: 0, od: 0, h: (w.h || []).filter(p => !p.u), or: (w.or || []).filter(p => p.im) });
+    }
+    if (L.length) { V[id] = n; T.push(...L.map(l => `${n.n}. ${l}`)); }
+  } return { V, T };
+}
+const COULEURS = { R: "rouge", B: "blanc", P: "rosé", S: "bulles", D: "doux", O: "orange" };
 /** Vins et bouteilles d'un fichier, absents de la cave. Un identifiant déjà connu, même supprimé, est laissé de côté, sauf s'il vient d'un import annulé (permis). */
 export function ajouts(etat, neufs, permis = []) {
   if (!neufs) return []; const pris = x => x && !(x.del && permis.includes(x.id)), d = lire({ app: "ma-cave", v: 1, reg: {}, cas: {}, vins: neufs.vins || {}, bts: neufs.bts || {} }), V = Object.values(d.vins).filter(w => !w.del && !pris(etat.vins[w.id])), la = id => V.some(w => w.id === id) || etat.vins[id] && !etat.vins[id].del;
