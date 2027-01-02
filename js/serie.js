@@ -2,7 +2,7 @@
 // Tout est gardé sur l'appareil dès l'import. Rien n'est jamais sorti de la cave ici.
 import { op } from "./stockage.js";
 import { norm } from "./donnees.js";
-import { genre } from "./boissons.js";
+import { genre, completerBoisson } from "./boissons.js";
 import { notees } from "./reconnaitre.js";
 
 // ---------- Ce qui est gardé : l'état léger dans « serie », chaque photo et chaque lecture à part.
@@ -70,7 +70,7 @@ const vides = (a, b) => Object.fromEntries(Object.keys({ ...b, ...a }).map(k => 
 /** Remplit ce qui manque avec ce qui est lu sur l'étiquette. Ce qui est déjà noté ne change pas, sauf des cépages seulement estimés. */
 export function completerDevant(w, l, codes = []) {
   const n = { ...w, ean: [...new Set([...(w.ean || []), ...codes])] }; if (!l?.n) return n;
-  if (w.zb) { const { g, t, p, i } = l.zb || {}; if (g === w.zb.g) n.zb = { ...w.zb, t: w.zb.t === "autre" ? t : w.zb.t, p: w.zb.p || p, i: w.zb.i || i }; }
+  if (w.zb) { const b = completerBoisson(w, l); n.zb = b.zb; n.cl = b.cl; }
   for (const k of ["c", "r"]) n[k] ||= l[k] || ""; if (!n.y && !n.tz && l.y) n.y = l.y;
   n.tk = vides(w.tk, l.tk); n.vg = vides(w.vg, l.vg); if (w.te && l.tk?.cep) { n.tk.cep = l.tk.cep; n.te = 0; } if (!n.acc?.length) n.acc = l.acc || []; return n;
 }
