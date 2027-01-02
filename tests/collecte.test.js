@@ -17,14 +17,15 @@ test("un ancien script garde ses questions, et une mémoire en panne n'empêche 
   const A = [], mem = { lire: async () => { throw 1; }, ecrire: async () => { throw 1; } }, ancien = async (c, w, q) => (A.push(q), Object.assign([vente], { v: 2 })); const L = await rassembler({}, w, 2, { mem, ancien }); assert.deepEqual(A, ["fiche"]); assert.equal(L.v, 2); assert.deepEqual(parVin(2), [3, 4]); assert.deepEqual(parVin(4), [1, 2]);
 });
 test("avis : bon guide, bon vin, bonne année, et jamais recopié", () => {
-  const t = "Un rouge fruité et généreux, déjà plaisant."; assert.deepEqual(avisDe(w, [vente, guide], 2, t), { s: "Guide Hachette 2026", u: guide.u, t });
+  const t = "Un rouge fruité et généreux, déjà plaisant."; assert.deepEqual(avisDe(w, [vente, guide], 2, t), { y: 2022, s: "Guide Hachette 2026", u: guide.u, t });
   assert.equal(avisDe(w, [vente, guide], 1, t), null); assert.equal(avisDe({ ...w, y: 2021 }, [guide], 1, t), null); assert.equal(avisDe({ ...w, y: 2026 }, [guide], 1, t), null); assert.equal(avisDe({ ...w, n: "Domaine Autre" }, [guide], 1, t), null); assert.equal(avisDe(w, [guide], 1, ""), null);
   assert.equal(avisDe(w, [guide], 1, "Un nez ouvert sur les fruits noirs et une belle bouche.").t, ""); assert.ok(!recopie(t, guide.c));
 });
 test("l'année d'édition d'un guide n'est pas un millésime", () => { const p = { ...guide, t: "Domaine Essai Grives rouge : L'avis du Guide Hachette des Vins 2026", c: "a obtenu la note de 2 étoiles" }; assert.equal(primesDans(w, [p]).length, 1); assert.equal(primesDans({ ...w, y: 2026 }, [p]).length, 0); });
 test("l'avis est gardé, et s'efface si l'année était fausse", () => {
-  const e = lire({ app: "ma-cave", v: 1, vins: { a: { ...w, u: 1, oa: { s: "Guide Hachette 2026", u: guide.u, t: "Bien.", x: 1 } } }, bts: { b: { u: 1, w: "a" } } }); assert.deepEqual(e.vins.a.oa, { s: "Guide Hachette 2026", u: guide.u, t: "Bien." });
-  assert.ok(!corrections(e, { a: { y: 2021 } }).V.a.oa); assert.ok(!lire({ app: "ma-cave", v: 1, vins: { a: { ...w, u: 1, oa: { s: "X", u: "javascript:1" } } } }).vins.a.oa);
+  const e = lire({ app: "ma-cave", v: 1, vins: { a: { ...w, u: 1, oa: { y: 2022, s: "Guide Hachette 2026", u: guide.u, t: "Bien.", x: 1 } } }, bts: { b: { u: 1, w: "a" } } }); assert.deepEqual(e.vins.a.oa, { y: 2022, s: "Guide Hachette 2026", u: guide.u, t: "Bien." });
+  assert.ok(!lire({ app: "ma-cave", v: 1, vins: { a: { ...e.vins.a, y: 2021 } } }).vins.a.oa);
+  assert.ok(!corrections(e, { a: { y: 2021 } }).V.a.oa); assert.ok(!lire({ app: "ma-cave", v: 1, vins: { a: { ...w, u: 1, oa: { y: 2022, s: "X", u: "javascript:1" } } } }).vins.a.oa);
 });
 test("script 4 : une question de l'appli, une recherche, des passages utiles", () => {
   const J = "a".repeat(48), props = { TAVILY: "tvly-x" }, A = [], long = "Accueil ".repeat(900) + "Garde 2025 à 2028. " + "x ".repeat(900) + "Prix 12 € la bouteille" + " fin".repeat(900);

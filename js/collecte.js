@@ -47,5 +47,5 @@ export const recopie = (t, page) => { const M = plat(t).split(" "), P = ` ${plat
 export function avisDe(w, L, source, texte) {
   const p = L[source - 1], t = String(texte || "").replace(/\s+/g, " ").trim(); if (!p || t.length < 15 || !avisSur(w, p)) return null;
   const ed = critique(p.u) === "Guide Hachette" && /-(20\d\d)\/\d+\/?$/.exec(p.u)?.[1] || "";
-  return { s: critique(p.u) + (ed ? " " + ed : ""), u: p.u, t: t.length > 260 || recopie(t, p.c) ? "" : t };
+  return { y: w.y || 0, s: critique(p.u) + (ed ? " " + ed : ""), u: p.u, t: t.length > 260 || recopie(t, p.c) ? "" : t };
 }
