@@ -1,7 +1,7 @@
 // Les photos d'étiquettes voyagent à part des données. Dans le fichier de la cave, une photo est remplacée par son
 // numéro ; l'image va dans l'un des lots de photos. On n'enlève jamais rien d'un lot : deux téléphones ne peuvent pas s'effacer une photo.
 export const LOTS = 8;
-const CHAMPS = ["ph", "to", "tr"], NUMERO = /^ref:[0-9a-f]{14}$/;
+const CHAMPS = ["ph", "to", "tr", "tq"], NUMERO = /^ref:[0-9a-f]{14}$/;
 export const estNumero = x => NUMERO.test(x || "");
 
 const connus = new Map();
