@@ -29,7 +29,7 @@ import { aAcheter, comparer, estEnvie } from "./envies.js";
 import { anneePossible } from "./lot.js";
 import { page as pageAide } from "./aide.js";
 
-export const VERSION = "0.71";
+export const VERSION = "0.72";
 export const AN = new Date().getFullYear();
 const ST = { past: ["Sans tarder", "#e0552b"], ok: ["À point", "#6f9a1c"], wait: ["À garder", "#5e6fc4"], unk: ["À préciser", "#83727b"] };
 export const PLATS = { R: ["Viande rouge grillée ou en sauce", "Volaille rôtie", "Fromages à pâte pressée"], B: ["Poisson ou fruits de mer", "Volaille à la crème", "Fromage de chèvre ou comté"], P: ["Grillades et salades", "Cuisine épicée douce", "Tartes salées"], S: ["Apéritif", "Fruits de mer", "Gougères et fromages doux"], D: ["Fromage bleu", "Dessert aux fruits", "Foie gras"], O: ["Cuisine épicée", "Fromages affinés", "Volaille aux épices"] };
