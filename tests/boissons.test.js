@@ -1,5 +1,5 @@
 import { test } from "node:test"; import assert from "node:assert/strict";
-import { boissonSure, devine, limite, amertume, reconnue, dateLimite, genre } from "../js/boissons.js"; import { lire, creerCave, csv } from "../js/donnees.js"; import { envies, suggerer } from "../js/rangement.js"; import { lireProduit } from "../js/codes.js"; import { decider } from "../js/serie.js";
+import { boissonSure, devine, limite, amertume, reconnue, dateLimite, genre, completerBoisson, apports } from "../js/boissons.js"; import { questions, accepter } from "../js/doutes.js"; import { lire, creerCave, csv } from "../js/donnees.js"; import { envies, suggerer } from "../js/rangement.js"; import { lireProduit } from "../js/codes.js"; import { decider } from "../js/serie.js";
 const vins = { v: { id: "v", u: 1, n: "Domaine Fictif", y: 2020, c: "R", f: 2022, t: 2030 }, c: { id: "c", u: 1, n: "Cidre Inventé", c: "B", f: 2020, t: 2021, zb: { g: "a", t: "cidre", p: "2027-02" } }, b: { id: "b", u: 1, n: "Bière Fictive Triple", cl: 33, zb: { g: "b", t: "triple", i: 30 }, tk: { deg: "8" } } }, bts = Object.fromEntries(["v", "c", "b"].map(k => [k + 1, { id: k + 1, u: 1, w: k }]));
 test("trois rayons : les vins restent entre eux", () => {
   const C = creerCave(lire({ app: "ma-cave", v: 1, vins, bts })); assert.deepEqual(C.vins().map(w => w.id), ["v"]); assert.equal(C.fiches().length, 3); assert.deepEqual(C.fiches("b").map(w => w.id), ["b"]); assert.equal(C.enCave().length, 3);
@@ -24,4 +24,16 @@ test("spiritueux : âge, ouverture, reclassement des anciennes liqueurs", () => 
   assert.deepEqual(E.vins.x.zb, { g: "s", t: "rhum" }); assert.deepEqual(E.vins.y.zb, { g: "s", t: "liqueur" }); assert.equal(E.bts.z.xo, 1700000000000); const C = creerCave(E); assert.equal(C.enCave("x").length, 1); assert.equal(C.vins().length, 0); assert.ok(csv(C).includes("Spiritueux"));
   assert.equal(reconnue("spiritueux", "Truc").g, "s"); assert.equal(reconnue("autre", "Liqueur de poire").g, "s"); assert.equal(reconnue("autre", "Cidre vieilli en fût de whisky").g, "a"); assert.equal(reconnue("autre", "Poiré fermier").g, "a");
   const P = (n, ...c) => lireProduit({ product: { product_name: n, categories_tags: c } }); assert.deepEqual(P("Glen Fictif Single Malt", "en:alcoholic-beverages", "en:whiskies").zb, { g: "s", t: "whisky" });
+});
+test("une étiquette lue remplit ce qui manque, jamais ce qui est noté", () => {
+  const w = { n: "Bière Fictive", r: "", cl: 33, tk: { deg: "6" }, vg: {}, zb: { g: "b", t: "autre", cs: 1 } }, l = { zb: { g: "b", t: "triple", i: 30, ar: "agrumes, miel" }, cl: 75, tk: { deg: "8,5" }, vg: { nom: "Brasserie Fictive" }, r: "Nord" }, n = completerBoisson(w, l);
+  assert.deepEqual([n.zb.t, n.zb.i, n.zb.ar, n.cl, n.tk.deg, n.vg.nom, n.r, "cs" in n.zb], ["triple", 30, "agrumes, miel", 75, "6", "Brasserie Fictive", "Nord", false]); assert.deepEqual(apports(w, n), ["style", "contenance", "amertume", "arômes", "brasserie", "origine"]);
+  assert.equal(completerBoisson({ ...w, zb: { g: "b", t: "ipa" } }, l).cl, 33); assert.equal(completerBoisson({ ...w, zb: { g: "b", t: "ipa" } }, l).zb.t, "ipa"); assert.equal(completerBoisson(w, { ...l, zb: { ...l.zb, cs: 1 }, cl: 33 }).zb.cs, 1);
+  assert.deepEqual(boissonSure({ g: "b", t: "ipa", m: 3, ar: "  pin \n résine ", cs: 1 }), { g: "b", t: "ipa", m: 3, ar: "pin résine", cs: 1 }); assert.deepEqual(amertume({ zb: { g: "b", t: "blonde", m: 3 } }), { n: 3, l: "Marquée", i: 0, lu: true });
+});
+test("le dos contredit la fiche : une question, puis la correction", () => {
+  const w = { cl: 33, tk: { deg: "6" }, zb: { g: "b", t: "blonde" } }, Q = questions(w, { deg: "8,5", cl: "75 cl", zt: "Triple" }, { t: "Le dos" }); assert.deepEqual(Q.map(q => q.k), ["deg", "cl", "zt"]);
+  let n = { ...w, qs: Q }; for (const q of Q) n = accepter(n, q); assert.deepEqual([n.tk.deg, n.cl, n.zb.t, n.qs.length], ["8,5", 75, "triple", 0]);
+  assert.equal(questions({ ...w, zb: { g: "b", t: "triple" } }, { zt: "Blonde", cl: "33 cl" }, {}).length, 0);
+  const E = lire({ app: "ma-cave", v: 1, vins: { b: { id: "b", u: 1, n: "B", ...w, qs: [...Q, { k: "cep", v: "x" }] } } }); assert.deepEqual(E.vins.b.qs.map(q => q.k), ["deg", "cl", "zt"]);
 });

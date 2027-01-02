@@ -1,6 +1,7 @@
 // Ce qui n'est pas du vin : boissons voisines (cidre, hypocras…), bières et spiritueux. Mêmes fiches, photos, codes-barres et places
-// que les vins, mais jamais mélangées à leurs compteurs, à l'apogée ni aux accords. w.zb = { g, t, p, i, a } :
-// g « a » autre boisson, « b » bière ou « s » spiritueux, t type ou style, p à consommer avant (AAAA-MM ou AAAA-MM-JJ), i amertume en IBU, a âge écrit sur l'étiquette d'un spiritueux, en années.
+// que les vins, mais jamais mélangées à leurs compteurs, à l'apogée ni aux accords. w.zb = { g, t, p, i, a, m, ar, cs } :
+// g « a » autre boisson, « b » bière ou « s » spiritueux, t type ou style, p à consommer avant (AAAA-MM ou AAAA-MM-JJ), i amertume en IBU, a âge écrit sur l'étiquette d'un spiritueux, en années,
+// m amertume écrite en mots (1 à 3), ar arômes écrits sur l'étiquette, cs contenance supposée, tant qu'aucune étiquette ne l'a dite.
 // Les repères sont des habitudes de service pour le type, écrits ici : ni IA, ni réseau.
 const plat = s => " " + String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/œ/g, "oe").replace(/[^a-z0-9]+/g, " ").trim() + " ";
 const T = (l, re, srv, garde, acc, x = {}) => ({ l, re, srv, garde, acc, ...x });
@@ -67,16 +68,16 @@ export const devine = (g, texte) => { const t = plat(texte); return Object.entri
 /** Champ remis dans sa forme exacte. Rien pour un vin. nom : sert à reclasser une ancienne « liqueur ou eau-de-vie » dans les spiritueux. */
 export function boissonSure(z, nom = "") {
   if (z?.g === "a" && z.t === "liqueur") { const t = devine("s", nom); z = { ...z, g: "s", t: t === "autre" ? "liqueur" : t }; }
-  if (!z || !Object.hasOwn(SORTES, z.g)) return null; const age = Math.round(Number(z.a)), p = /^20\d\d-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/.test(z.p || "") ? z.p : "", i = Math.round(Number(z.i)), t = Object.hasOwn(SORTES[z.g], z.t) ? z.t : "autre";
-  return { g: z.g, t, ...(p ? { p } : {}), ...(z.g === "b" && i > 0 && i < 200 ? { i } : {}), ...(z.g === "s" && age > 0 && age <= 100 ? { a: age } : {}) };
+  if (!z || !Object.hasOwn(SORTES, z.g)) return null; const age = Math.round(Number(z.a)), p = /^20\d\d-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/.test(z.p || "") ? z.p : "", i = Math.round(Number(z.i)), t = Object.hasOwn(SORTES[z.g], z.t) ? z.t : "autre", ar = String(z.ar || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  return { g: z.g, t, ...(p ? { p } : {}), ...(z.g === "b" && i > 0 && i < 200 ? { i } : {}), ...(z.g === "s" && age > 0 && age <= 100 ? { a: age } : {}), ...([1, 2, 3].includes(z.m) ? { m: z.m } : {}), ...(ar ? { ar } : {}), ...(z.cs ? { cs: 1 } : {}) };
 }
 /** Date limite : passe, bientot (deux mois) ou loin. j : dernier jour, en millisecondes. */
 export function limite(w, auj = Date.now()) {
   const p = w?.zb?.p; if (!p) return { e: "", j: 0 }; const [a, m, d] = p.split("-").map(Number), j = new Date(a, d ? m - 1 : m, d ? d + 1 : 1).getTime() - 1; return { e: j < auj ? "passe" : j - auj < 60 * 864e5 ? "bientot" : "loin", j };
 }
 export const quandLimite = w => { const p = w?.zb?.p; if (!p) return ""; const [a, m, d] = p.split("-").map(Number); return new Date(a, m - 1, d || 1).toLocaleDateString("fr-FR", d ? { day: "numeric", month: "long", year: "numeric" } : { month: "long", year: "numeric" }); };
-/** Amertume : le chiffre de l'étiquette d'abord, sinon l'habitude du style. */
-export const amertume = w => { const i = w.zb?.i, n = i ? i < 20 ? 1 : i < 45 ? 2 : 3 : sorte(w)?.am || 0; return n ? { n, l: AMERTUMES[n], i: i || 0 } : null; };
+/** Amertume : le chiffre de l'étiquette d'abord, puis ses mots, sinon l'habitude du style. lu : écrite sur la bouteille. */
+export const amertume = w => { const i = w.zb?.i, m = w.zb?.m, n = i ? i < 20 ? 1 : i < 45 ? 2 : 3 : m || sorte(w)?.am || 0; return n ? { n, l: AMERTUMES[n], i: i || 0, lu: !!(i || m) } : null; };
 /** Boisson lue sur une étiquette ou dans une base de produits. Rien si c'est du vin. */
 export function reconnue(sorteLue, texte, plus = {}) {
   let g = { biere: "b", autre: "a", spiritueux: "s" }[sorteLue] || ""; if (g === "a" && ["autre", "poire", "fruits"].includes(devine("a", texte)) && devine("s", texte) !== "autre") g = "s"; return g ? boissonSure({ ...plus, g, t: devine(g, texte) }) : null;
@@ -87,3 +88,11 @@ export const dateLimite = s => boissonSure({ g: "a", p: String(s || "").trim().r
 export const ordre = (a, b) => (limite(a).j || Infinity) - (limite(b).j || Infinity) || a.n.localeCompare(b.n, "fr") || 0;
 /** Contenance habituelle d'une bouteille, en centilitres, tant que rien ne la dit. */
 export const volumeDe = g => g === "b" ? 33 : g === "s" ? 70 : 75;
+/** Remplit ce qui manque avec une étiquette lue, devant ou derrière. Ce qui est noté ne change jamais ; une contenance seulement supposée, si. */
+export function completerBoisson(w, l) {
+  const z = l.zb?.g === w.zb.g ? l.zb : {}, n = { ...w, zb: { ...w.zb }, r: w.r || l.r || "", tk: { ...w.tk }, vg: { ...w.vg, nom: w.vg?.nom || l.vg?.nom || "" } };
+  if (n.zb.t === "autre" && z.t) n.zb.t = z.t; for (const k of ["p", "i", "a", "m", "ar"]) if (!n.zb[k] && z[k]) n.zb[k] = z[k];
+  for (const k of ["deg", "srv"]) n.tk[k] ||= l.tk?.[k] || ""; if (w.zb.cs && l.cl && !z.cs) { n.cl = l.cl; delete n.zb.cs; } return n;
+}
+/** Ce qu'une lecture vient d'apporter, en mots, pour le dire. */
+export const apports = (a, b) => [["style", a.zb.t !== b.zb.t], ["degré", a.tk?.deg !== b.tk?.deg], ["contenance", !!a.zb.cs && !b.zb.cs], ["amertume", a.zb.i !== b.zb.i || a.zb.m !== b.zb.m], ["arômes", a.zb.ar !== b.zb.ar], ["âge", a.zb.a !== b.zb.a], ["date", a.zb.p !== b.zb.p], [a.zb.g === "b" ? "brasserie" : "producteur", a.vg?.nom !== b.vg?.nom], ["origine", a.r !== b.r]].filter(x => x[1]).map(x => x[0]);

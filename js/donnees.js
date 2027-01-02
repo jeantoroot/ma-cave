@@ -53,14 +53,14 @@ export function resaSure(x) {
   return o || d || t ? { o, d, t, ...(i ? { i } : {}), ...(x.m ? { m: 1 } : {}) } : null;
 }
 const primesSures = L => (Array.isArray(L) ? L : []).slice(0, 4).map(p => ({ d: txt(p?.d, 40).trim(), s: txt(p?.s, 80).trim(), u: lien(p?.u), ...(imageSure(p?.im) && p.im.length < 4e4 ? { im: p.im } : {}) })).filter(p => p.d && p.s && (p.u || p.im)); // une page, ou la photo du macaron
-const questionsSures = L => (Array.isArray(L) ? L : []).slice(-8).map(q => ({ k: q?.k, v: txt(q?.v, 120).trim(), t: txt(q?.t, 120), u: lien(q?.u), ...(q?.non ? { non: 1 } : {}) })).filter(q => ["app", "cep", "deg", "vn", "r"].includes(q.k) && q.v);
+const questionsSures = L => (Array.isArray(L) ? L : []).slice(-8).map(q => ({ k: q?.k, v: txt(q?.v, 120).trim(), t: txt(q?.t, 120), u: lien(q?.u), ...(q?.non ? { non: 1 } : {}) })).filter(q => ["app", "cep", "deg", "vn", "r", "cl", "zt"].includes(q.k) && q.v);
 /** Prix en ligne des recherches précédentes, pour suivre leur évolution. */
 const anciens = L => (Array.isArray(L) ? L : []).slice(-12).map(p => ({ d: nb(p?.d, 1e14), v: nb(p?.v), y: nb(p?.y, 2200) })).filter(p => p.d && p.v);
 /** Remet une fiche dans sa forme exacte : mêmes champs, même ordre, valeurs sûres. */
 export function propre(t, id, r) {
   const u = nb(r.u, 1e14) || 1;
   if (r.del) { return { id, del: 1, u }; }
-  const z = t === "vins" && boissonSure(r.zb, r.n); if (z) r = { ...r, c: "", si: null, tw: null, f: 0, t: 0, po: null, qs: null }; // ni couleur, ni apogée, ni goût de vin
+  const z = t === "vins" && boissonSure(r.zb, r.n); if (z) r = { ...r, c: "", si: null, tw: null, f: 0, t: 0, po: null, qs: (Array.isArray(r.qs) ? r.qs : []).filter(q => ["deg", "cl", "zt"].includes(q?.k)) }; // ni couleur, ni apogée, ni goût de vin
   const g = t === "vins" ? garde(r) : null;
   if (t === "vins") return {
     // zb : pas un vin, voir boissons.js. tz : sans millésime, c'est voulu. tw : durée de garde. tv : entrée en cave (date, et si elle vient du scan ou de lui). to : photo du dos (tp : recadrée).
