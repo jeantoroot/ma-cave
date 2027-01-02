@@ -131,7 +131,7 @@ function dessiner() {
   if (v === "reglages" && E.scriptV === undefined) verifierScript(); if (v === "partager") peindreCarte(); if (v === "vins") X.liste(); if (v === "cave") X.trouves();
   if (brouillon?.h === h) { const f = $(`form[data-f="${brouillon.f}"]`); if (f) { for (const k in brouillon.v) if (f.elements[k]) f.elements[k].value = brouillon.v[k]; f.querySelectorAll("input[type=checkbox]").forEach(x => x.checked = x.name in brouillon.v); peindre(f); } }
   if (v !== "modifier" && v !== "cadrer") E.gf = null;
-  const onglet = { vin: "vins", boissons: "vins", achats: "vins", reservations: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", stats: "cave", composition: "cave", serie: "cave", photos: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
+  const onglet = { vin: "vins", boissons: "vins", achats: "vins", reservations: "vins", imprimer: "reglages", partager: "vins", modifier: "vins", sortie: "accueil", casier: "cave", casiers: "cave", inventaire: "cave", portrait: "cave", stats: "cave", composition: "cave", serie: "cave", photos: "cave", bilan: "cave", reglage: "cave", choisir: "cave", note: "vins", journal: "vins", cadrer: "ajout", apropos: "reglages" }[v] ?? v;
   $("#nav").innerHTML = [["accueil", "Accueil", "home"], ["vins", "Vins", "wine"], ["ajout", "Scanner", "cam"], ["cave", "Cave", "rack"], ["reglages", "Compte", "compte"]].map(([k, l, i]) => `<a href="#${k}"${k === "ajout" ? ' class="cam"' : k === "reglages" ? ' class="lg"' : ""}${onglet === k ? ' aria-current="page"' : ""}>${k === "ajout" ? `<i>${ic(I[i])}</i>` : ic(I[i])}${l}</a>`).join("");
   ajuster(); if (h === dernier && $(".chips")) $(".chips").scrollLeft = cx;
   let haut = meme ? y : 0;
@@ -719,6 +719,9 @@ const nomLibre = n => { const b = n.replace(/ \d+$/, ""), L = C.casiers().map(r 
 const nomCasier = r => ({ ...r, n: $("#rn")?.value.trim() || r.n });
 
 const A = {
+  statFiltrer(d) { const Z = E.stats; Z.f = [...Z.f.filter(x => x.d !== d.d || x.k !== d.k), { d: d.d, k: d.k, l: d.l }]; Z.k = ""; Z.tout = Z.lignes = 0; dessiner(); scrollTo(0, 0); }, statRetirer(d) { E.stats.f = E.stats.f.filter((x, i) => i !== +d.n); E.stats.k = ""; dessiner(); },
+  statTrait(d) { Object.assign(E.stats, { d: d.k, k: "", tout: 0, tri: "", lignes: 0, ...(d.c ? { c: d.c } : {}) }); hauteurs.delete("composition"); aller("composition"); }, statTranche(d) { E.stats.k = d.k; E.stats.tout = 0; aller("stats"); },
+  statBut(d) { garderReglages({ statBut: d.k }); dessiner(); }, statNon(d) { garderReglages({ statNon: d.k ? [...new Set([...(R.statNon || []), d.k])] : [] }); dessiner(); },
   statVoir(d) { E.stats.k = E.stats.k === d.k ? "" : d.k; E.stats.tout = 0; dessiner(); }, statTout() { E.stats.tout = 1; dessiner(); }, statLignes() { E.stats.lignes = 1; dessiner(); }, statAxe(d) { Object.assign(E.stats, { d: d.k, k: "", tout: 0, tri: "", lignes: 0 }); dessiner(); }, statCouleur(d) { Object.assign(E.stats, { c: d.k, k: "", tout: 0 }); dessiner(); },
   fermerBilan() { $("#bilan").close(); }, voirBilan() { const v = compte?.voir; $("#bilan").close(); if (v) aller(v); },
   annulerBilan() { compte?.u?.(); E.maj = []; if (E.filtre === "maj") E.filtre = "tous"; dessiner(); rendu("Import annulé", ["Ta cave est comme avant."]); },
