@@ -4,8 +4,8 @@
 import { norm } from "./donnees.js";
 import { DOMAINES } from "./primes.js";
 
-/** Version du script. 2 : médailles. 3 : page d'un QR code. Un script plus ancien est à recoller. */
-export const VERSION_SCRIPT = 3;
+/** Version du script. 2 : médailles. 3 : page d'un QR code. 4 : la question vient de l'appli, donc plus besoin de recoller le script pour changer une recherche. */
+export const VERSION_SCRIPT = 4;
 const FORME = /^(https:\/\/script\.google\.com\/(?:macros|a\/macros\/[\w.-]+)\/s\/[\w-]{20,200}\/exec) ([a-f0-9]{48})$/;
 export const lireRelais = v => { const m = FORME.exec(v || ""); return m && { url: m[1], jeton: m[2] }; };
 export const nouveauJeton = () => [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -13,7 +13,7 @@ export const nouveauJeton = () => [...crypto.getRandomValues(new Uint8Array(24))
 /** Le script à coller dans Google Apps Script, avec son jeton secret. */
 export const script = jeton => `// Relais de recherche de l'appli « Ma cave ». Ne partage pas ce code : il contient un jeton secret.
 const JETON = "${jeton}";
-const PAR_JOUR = 150;
+const PAR_JOUR = 300;
 const SURS = ${JSON.stringify(DOMAINES)}; // concours et guides acceptés pour les médailles
 
 function doPost(e) {
@@ -36,6 +36,7 @@ function traiter(d) {
     return r.erreur ? r : { ok: 1 };
   }
   if (d.a === "page") return page(String(d.u || ""), P);
+  if (d.a === "q") return question(d, P);
   const cle = P.getProperty("TAVILY"), nom = String(d.a === "code" ? String(d.n || "").replace(/\\D/g, "") : d.n || "").replace(/["\\s]+/g, " ").trim().slice(0, 160), an = Number(d.y) > 1800 ? " " + Number(d.y) : "";
   if (!cle) return { erreur: "cle" };
   if (!nom) return { erreur: "panne" };
@@ -47,6 +48,25 @@ function traiter(d) {
   const Q = d.a === "prix" ? [prix] : d.a === "cote" ? [prix, primes] : [nom + an + " apogée garde à boire", prix, primes];
   if (d.a === "fiche") Q.push(nom + " vigneron domaine site officiel cépages");
   return chercher(Q, cle);
+}
+
+// Une seule recherche, écrite par l'appli. Vingt pages coûtent autant qu'une.
+function question(d, P) {
+  const cle = P.getProperty("TAVILY"), q = String(d.q || "").replace(/["\\s]+/g, " ").trim().slice(0, 300), D = (Array.isArray(d.d) ? d.d : []).map(String).filter(x => /^[a-z0-9.-]{4,60}$/.test(x)).slice(0, 30);
+  if (!cle) return { erreur: "cle" };
+  if (!q) return { erreur: "panne" };
+  if (!compter(P)) return { erreur: "jour" };
+  const r = { query: q, search_depth: "basic", max_results: Math.min(20, Math.max(1, Number(d.m) || 10)), include_raw_content: "text" };
+  if (D.length) r.include_domains = D; else r.country = "france";
+  return chercher([{ r: r, x: (Array.isArray(d.x) ? d.x : []).map(x => String(x).toLowerCase()).filter(x => x).slice(0, 30) }], cle);
+}
+
+// Le début de la page, puis ce qui entoure les mots utiles : la période ou le prix sont souvent loin du début.
+function passages(c, h, X) {
+  let s = String(c || "").slice(0, 1200), fin = 0; h = String(h || "").slice(0, 200000).replace(/\\s+/g, " "); const bas = h.toLowerCase(), M = [];
+  X.forEach(x => { let i = -1; for (let n = 0; n < 2 && (i = bas.indexOf(x, i + 1)) >= 0; n++) { M.push(i); i += 200; } });
+  M.sort((a, b) => a - b).forEach(i => { if (i < fin || s.length > 3000) return; const a = Math.max(fin, i - 80); fin = i + 220; s += " … " + h.slice(a, fin); });
+  return s.slice(0, 3200);
 }
 
 // La page d'un QR code lu sur une étiquette : son titre et son texte, sans le code.
@@ -70,12 +90,13 @@ function compter(P) {
 }
 
 function chercher(questions, cle) {
-  const R = UrlFetchApp.fetchAll(questions.map(q => ({ url: "https://api.tavily.com/search", method: "post", contentType: "application/json", muteHttpExceptions: true, headers: { Authorization: "Bearer " + cle }, payload: JSON.stringify(q.q ? { query: q.q, include_domains: q.d, search_depth: "basic", max_results: 6 } : { query: q, search_depth: "basic", max_results: 6 }) })));
+  const R = UrlFetchApp.fetchAll(questions.map(q => ({ url: "https://api.tavily.com/search", method: "post", contentType: "application/json", muteHttpExceptions: true, headers: { Authorization: "Bearer " + cle }, payload: JSON.stringify(q.r ? q.r : q.q ? { query: q.q, include_domains: q.d, search_depth: "basic", max_results: 6 } : { query: q, search_depth: "basic", max_results: 6 }) })));
   const vus = {}, L = [];
-  for (const r of R) {
+  for (let i = 0; i < R.length; i++) {
+    const r = R[i], X = questions[i].x;
     const s = r.getResponseCode();
     if (s !== 200) return { erreur: s === 401 ? "cle" : s === 429 ? "minute" : s === 432 || s === 433 ? "mois" : "panne", code: s };
-    for (const x of JSON.parse(r.getContentText()).results || []) if (!vus[x.url]) { vus[x.url] = 1; L.push({ t: String(x.title || "").slice(0, 120), u: x.url, c: String(x.content || "").slice(0, 1800) }); }
+    for (const x of JSON.parse(r.getContentText()).results || []) if (!vus[x.url]) { vus[x.url] = 1; L.push({ t: String(x.title || "").slice(0, 120), u: x.url, c: X ? passages(x.content, x.raw_content, X) : String(x.content || "").slice(0, 1800) }); }
   }
   return { ok: 1, L: L, v: ${VERSION_SCRIPT} };
 }
@@ -84,15 +105,17 @@ function chercher(questions, cle) {
 /** Appelle le relais. Sans en-tête particulier, sinon le navigateur demanderait une autorisation que Google ne donne pas. */
 export async function appeler({ url, jeton }, corps) {
   const ko = (code, detail) => Object.assign(new Error("relais"), { relais: code, detail: "relais : " + detail });
-  let r, d; try { r = await fetch(url, { method: "POST", body: JSON.stringify({ j: jeton, ...corps }), signal: AbortSignal.timeout(3e4) }); } catch (e) { throw ko(e.name === "TimeoutError" ? "panne" : "acces", e.message); }
+  let r, d; try { r = await fetch(url, { method: "POST", body: JSON.stringify({ j: jeton, ...corps }), signal: AbortSignal.timeout(corps.a === "q" ? 5e4 : 3e4) }); } catch (e) { throw ko(e.name === "TimeoutError" ? "panne" : "acces", e.message); }
   try { d = await r.json(); } catch { throw ko("acces", "réponse inattendue, code " + r.status); }
   if (!d?.ok) throw ko(d?.erreur || "panne", `${d?.erreur || "sans raison"} ${d?.code || ""}`.trim()); return d;
 }
 /** Pages trouvées pour un vin. Seuls son nom et son millésime partent. */
 export async function pages(conf, w, quoi = "vin") {
-  const d = await appeler(conf, { a: quoi, n: w.n, y: w.y }), L = (d.L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 24).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, 1800) }));
-  return Object.assign(L, { v: d.v || 0 });
+  const d = await appeler(conf, { a: quoi, n: w.n, y: w.y }); return Object.assign(nettes(d.L, 1800), { v: d.v || 0 });
 }
+const nettes = (L, n) => (L || []).filter(x => /^https:\/\//.test(x?.u || "")).slice(0, 24).map(x => ({ t: String(x.t || "source").slice(0, 120), u: String(x.u).slice(0, 2000), c: String(x.c || "").slice(0, n) }));
+/** Une recherche, quelle que soit la question : { q, d : sites, m : nombre de pages, x : mots repères }. Script 4 au moins. Une recherche dépensée. */
+export const questionner = async (conf, x) => nettes((await appeler(conf, { a: "q", ...x })).L, 3200);
 /** Titre et texte de la page d'un QR code. Seule son adresse part. */
 export async function pageQr(conf, u) { const d = await appeler(conf, { a: "page", u }), clair = s => new DOMParser().parseFromString(String(s || "").replace(/</g, " "), "text/html").body.textContent.replace(/\s+/g, " ").trim(); return { t: clair(d.t).slice(0, 160), u, c: clair(d.c).slice(0, 6000) }; }
 /** Version du script installé, sans dépenser de recherche. 0 : ancien script. Rien si on ne peut pas savoir. */
