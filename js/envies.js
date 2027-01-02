@@ -28,11 +28,11 @@ export function prixDuFormat(w, citation, page) {
   const V = cl(t).length ? cl(t) : cl(titre); return !V.length || V.some(v => Math.abs(v - (w.cl || 75)) < 1);
 }
 
-/** Ce qui entre en cave. y, q, b : année, nombre et prix payé confirmés. photo : celle prise au retour, si elle montre une autre année.
+/** Ce qui entre en cave. y, q, b : année, nombre et prix payé confirmés. photo : celle prise au retour, si elle montre une autre année. nl : lots lus sur la bouteille rapportée ; celui de la bouteille vue en magasin ne vaut pas pour elle.
     Une envie devient la bouteille achetée. Un vin à reprendre garde sa fiche, sauf pour une autre année : il lui faut la sienne. */
-export function acheter(C, w, { y = w.y || 0, b = 0, photo = null, id = "", autreMillesime, t = Date.now() }) {
+export function acheter(C, w, { y = w.y || 0, b = 0, photo = null, nl = null, id = "", autreMillesime, t = Date.now() }) {
   const env = estEnvie(C, w), autre = !w.zb && y !== (w.y || 0), m = w.sh?.m || "", note = b ? { b, h: [...(w.h || []).filter(() => env || !autre), { d: t, v: b, s: m || "Prix payé" }] } : {}, chez = m ? { pr: { q: "a", v: m } } : {};
-  if (env) return { autre, id: w.id, L: [["vins", { ...autreMillesime(w, { ...w, y, tz: y ? 0 : w.tz }), ...note, ...chez, tv: { d: t, s: "scan" }, ...(photo || {}) }]] };
+  if (env) return { autre, id: w.id, L: [["vins", { ...autreMillesime(w, { ...w, y, tz: y ? 0 : w.tz }), ...note, ...chez, nl, tv: { d: t, s: "scan" }, ...(photo || {}) }]] };
   if (!autre) return { autre, id: w.id, L: [["vins", { ...w, rp: 0, ...(b ? { h: note.h } : {}), ...(w.pr ? {} : chez) }]] };
   const n = { id, n: w.n, y, c: w.c, r: w.r, cl: w.cl, f: 0, t: 0, acc: w.acc, ean: w.ean, tk: { app: w.tk?.app || "" }, vg: { ...w.vg }, sh: w.sh, ...note, ...chez, tv: { d: t, s: "scan" }, ...(photo || {}) };
   return { autre, id, L: [["vins", n], ["vins", { ...w, rp: 0 }]] };

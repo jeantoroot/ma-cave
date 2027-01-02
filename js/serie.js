@@ -2,6 +2,7 @@
 // Tout est gardé sur l'appareil dès l'import. Rien n'est jamais sorti de la cave ici.
 import { op } from "./stockage.js";
 import { norm } from "./donnees.js";
+import { joindreLots } from "./lot.js";
 import { genre, completerBoisson } from "./boissons.js";
 import { notees } from "./reconnaitre.js";
 
@@ -72,7 +73,7 @@ export function completerDevant(w, l, codes = []) {
   const n = { ...w, ean: [...new Set([...(w.ean || []), ...codes])] }; if (!l?.n) return n;
   const b = w.zb ? completerBoisson(w, l) : w; if (w.zb) { n.zb = b.zb; n.cl = b.cl; n.r = b.r; }
   for (const k of ["c", "r"]) n[k] ||= l[k] || ""; if (!n.y && !n.tz && l.y) n.y = l.y;
-  n.tk = vides(b.tk, l.tk); n.vg = vides(b.vg, l.vg); if (w.te && l.tk?.cep) { n.tk.cep = l.tk.cep; n.te = 0; } if (!n.acc?.length) n.acc = l.acc || []; return n;
+  n.tk = vides(b.tk, l.tk); n.vg = vides(b.vg, l.vg); if (w.te && l.tk?.cep) { n.tk.cep = l.tk.cep; n.te = 0; } if (!n.acc?.length) n.acc = l.acc || []; if (l.nl) n.nl = joindreLots(w.nl, l.nl); return n;
 }
 /** Ce qui a changé, pour pouvoir revenir en arrière si ce n'était pas ce vin. */
 export function ecart(a, b) { const av = {}, ap = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (k !== "u" && JSON.stringify(a[k]) !== JSON.stringify(b[k])) { av[k] = a[k]; ap[k] = b[k]; } return { av, ap }; }
