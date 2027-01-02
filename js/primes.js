@@ -30,10 +30,12 @@ function distinction(domaine, texte) {
 }
 
 /** La page parle-t-elle exactement de ce vin ? Le titre doit porter tout son nom, son année, et aucune autre cuvée. */
-function memeVin(w, x) {
+export function memeVin(w, x) {
   if (!w.y || !w.n) return false;
   const titre = String(x.t || ""), an = new RegExp(`(^|\\D)${w.y}(\\D|$)`), tete = plat(titre), avant = titre.split(new RegExp(`\\b${w.y}\\b`))[0].split(/ [-–•|:] /)[0], url = plat(decodeURIComponent(new URL(x.u).pathname));
   if (!an.test(titre) && !new RegExp(`(^| )${w.y}( |$)`).test(url)) return false;
+  // Hachette : « nom-année-édition » dans l'adresse. L'édition n'est pas un millésime, et la cuvée n'est parfois que là.
+  const h = /hachette-vins\.com\/.*\/([a-z0-9-]+?)-((?:19|20)\d\d)-20\d\d\/\d+/.exec(x.u); if (h && Number(h[2]) !== w.y) return false;
   const ici = new Set([...tete.split(" "), ...url.split(" ")]), siens = mots(w.n), connus = new Set([w.n, w.vg?.nom, w.tk?.app, w.r].flatMap(mots));
   if (!siens.length || !siens.every(m => ici.has(m)) || mots(avant).some(m => !connus.has(m))) return false;
   const vues = [...ici].filter(m => ["rouge", "blanc", "rose"].includes(m));
