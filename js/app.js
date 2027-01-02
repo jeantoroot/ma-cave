@@ -1051,7 +1051,7 @@ const A = {
   async lampe(d, b) { const on = b.getAttribute("aria-pressed") !== "true"; try { await flux.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }); b.setAttribute("aria-pressed", on); } catch { b.hidden = true; } }, oublierCode() { E.code = ""; dessiner(); },
   trouveFiche(d) { const a = E.ajout; reconnue(d.id); if (a && E.vu && !E.vu.autre) lireVues(a, d.id); },
   /** Photographier le dos sans attendre : pendant la lecture de devant, ou devant une bouteille nouvelle. */
-  dosScan(d) { const A = E.ajout; if (!A) return; A.vise = 1; garderForm(); lecteur(c => { if (!A.code) A.code = E.code = c; return false; }, p => dosPris(p, A, !!d.trois), d.trois ? "Montre le côté, le goulot ou la date, et touche le bouton." : "Montre l'étiquette de derrière ou de côté et touche le bouton."); }, regarder() { E.ajout = null; E.code = ""; aller("accueil"); }, garderVu() { E.ajout.garde = 1; dernier = ""; dessiner(); },
+  dosScan(d) { const A = E.ajout; if (!A) return; A.vise = 1; garderForm(); lecteur(c => { if (!A.code) A.code = E.code = c; return false; }, p => dosPris(p, A, !!d.trois), d.trois ? "Montre le côté, le goulot ou la date, et touche le bouton." : "Montre le dos, ou l'étiquette sous un autre angle, et touche le bouton."); }, regarder() { E.ajout = null; E.code = ""; aller("accueil"); }, garderVu() { E.ajout.garde = 1; dernier = ""; dessiner(); },
   vuNon() {
     const v = oublierVu(); if (!v) return; const { a, id } = v, L = (a.trouve || []).filter(x => x !== id);
     if (L.length || a.lu) E.ajout = { ...a, trouve: L, autre: 1 }; else { E.ajout = null; E.code = a.code; }
