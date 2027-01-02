@@ -258,15 +258,17 @@ function oublierVu() {
 }
 /** Le dos peut être pris tout de suite, pendant la lecture de devant. Il est lu dès qu'on sait de quelle bouteille il s'agit. */
 function dosPris(p, A, n) { if (!A || E.ajout !== A) return; n ||= placeLibre(A.w, k => A["p" + k] || A.enc === +k); if (!n) return dit("Les quatre photos sont déjà prises."); A["p" + n] = p; suiteDos(); }
-/** Des photos de plus pour une fiche : chacune prend la première place libre, l'une après l'autre. */
+/** Une seule lecture à la fois : sans cela, deux photos pourraient viser la même place et l'une se perdrait. */
 let filVues = Promise.resolve();
-const ajouterVues = (P, id) => filVues = filVues.then(async () => { const vu = E.vu?.id === id ? E.vu : null; for (const p of P) { if (vu?.non || !C.vin(id)) return; const n = placeLibre(C.vin(id)); if (!n) return dit("Les quatre photos sont déjà prises."); await photoDos(p, id, n); } }).catch(e => expliquer(e));
+const enFile = f => filVues = filVues.then(f).catch(e => expliquer(e));
+/** Des photos de plus pour une fiche : chacune prend la première place libre, l'une après l'autre. */
+const ajouterVues = (P, id) => enFile(async () => { const vu = E.vu?.id === id ? E.vu : null; for (const p of P) { if (vu?.non || !C.vin(id)) return; const n = placeLibre(C.vin(id)); if (!n) return dit("Les quatre photos sont déjà prises."); await photoDos(p, id, n); } });
 async function suiteDos() {
   const A = E.ajout; if (!A || !prochaine(A)) return; if (A.attend || A.trouve?.length || A.lit) return dessiner(); A.lit = 1;
-  for (let n; n = prochaine(A);) { const p = A["p" + n], id = E.ajout === A ? "" : A.id; if (id === undefined) break; A["p" + n] = null; A.enc = n; await photoDos(p, id, n); A.enc = 0; } A.lit = 0;
+  return enFile(async () => { try { for (let n; n = prochaine(A);) { const p = A["p" + n], id = E.ajout === A ? "" : A.id; if (id === undefined) break; A["p" + n] = null; A.enc = n; await photoDos(p, id, n); A.enc = 0; } } finally { A.lit = A.enc = 0; } });
 }
 /** Les photos suivantes d'une bouteille déjà connue, sauf si « Ce n'est pas elle » est touché entre les deux. */
-async function lireVues(S, id) { const vu = E.vu?.id === id ? E.vu : null, V = suite(S); for (const n of [2, 3, 4]) if (V["p" + n] && !vu?.non) await photoDos(V["p" + n], id, n); }
+function lireVues(S, id) { const vu = E.vu?.id === id ? E.vu : null, V = suite(S); return enFile(async () => { for (const n of [2, 3, 4]) if (V["p" + n] && !vu?.non) await photoDos(V["p" + n], id, n); }); }
 /** L'appareil photo est ouvert pour le dos : on ne change pas d'écran sous ses doigts. */
 const viseFini = async A => { while (A.vise && (ouvre || $("#lecteur").open)) await attendre(150); };
 /** Deux à quatre photos choisies ensemble : l'IA dit laquelle est devant. Sans elle, c'est la première sans code-barres, presque toujours imprimé derrière. */
