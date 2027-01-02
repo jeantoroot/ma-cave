@@ -51,10 +51,12 @@ export const genre = w => w?.zb?.g || "";
 export const sorte = w => SORTES[genre(w)]?.[w.zb.t] || SORTES[genre(w)]?.autre || null;
 /** Type ou style d'après des mots écrits. « autre » si rien ne le dit. */
 export const devine = (g, texte) => { const t = plat(texte); return Object.entries(SORTES[g] || {}).find(([, s]) => s.re && new RegExp(` (?:${s.re}) `).test(t))?.[0] || "autre"; };
+/** Ce qui vient du web : date de la recherche, valeurs remplies, pages lues. */
+const webSur = x => { const d = Number(x?.d); if (!(d > 0)) return null; return { d, v: Object.fromEntries(["deg", "i", "t", "ar", "vn", "r"].filter(k => x.v?.[k]).map(k => [k, String(x.v[k]).slice(0, 120)])), s: (Array.isArray(x.s) ? x.s : []).filter(p => /^https:\/\/[^\s"<>]+$/.test(p?.u || "")).slice(0, 3).map(p => ({ t: String(p.t || "").slice(0, 120), u: p.u.slice(0, 2000) })) }; };
 /** Champ remis dans sa forme exacte. Rien pour un vin. */
 export function boissonSure(z) {
   if (!z || !SORTES[z.g]) return null; const p = /^20\d\d-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/.test(z.p || "") ? z.p : "", i = Math.round(Number(z.i)), t = Object.hasOwn(SORTES[z.g], z.t) ? z.t : "autre", ar = String(z.ar || "").replace(/\s+/g, " ").trim().slice(0, 120);
-  return { g: z.g, t, ...(p ? { p } : {}), ...(z.g === "b" && i > 0 && i < 200 ? { i } : {}), ...([1, 2, 3].includes(z.m) ? { m: z.m } : {}), ...(ar ? { ar } : {}), ...(z.cs ? { cs: 1 } : {}) };
+  return { g: z.g, t, ...(p ? { p } : {}), ...(z.g === "b" && i > 0 && i < 200 ? { i } : {}), ...([1, 2, 3].includes(z.m) ? { m: z.m } : {}), ...(ar ? { ar } : {}), ...(z.cs ? { cs: 1 } : {}), ...(webSur(z.wb) ? { wb: webSur(z.wb) } : {}) };
 }
 /** Date limite : passe, bientot (deux mois) ou loin. j : dernier jour, en millisecondes. */
 export function limite(w, auj = Date.now()) {
@@ -69,11 +71,13 @@ export function reconnue(sorteLue, texte, plus = {}) { const g = sorteLue === "b
 export const dateLimite = s => boissonSure({ g: "a", p: String(s || "").trim().replace(/-00$/, "") })?.p || "";
 /** À boire d'abord : date la plus proche, puis par nom. */
 export const ordre = (a, b) => (limite(a).j || Infinity) - (limite(b).j || Infinity) || a.n.localeCompare(b.n, "fr") || 0;
-/** Remplit ce qui manque avec une étiquette lue, devant ou derrière. Ce qui est noté ne change jamais ; une contenance seulement supposée, si. */
-export function completerBoisson(w, l) {
-  const z = l.zb?.g === w.zb.g ? l.zb : {}, n = { ...w, zb: { ...w.zb }, r: w.r || l.r || "", tk: { ...w.tk }, vg: { ...w.vg, nom: w.vg?.nom || l.vg?.nom || "" } };
-  if (n.zb.t === "autre" && z.t) n.zb.t = z.t; for (const k of ["p", "i", "m", "ar"]) if (!n.zb[k] && z[k]) n.zb[k] = z[k];
-  for (const k of ["deg", "srv"]) n.tk[k] ||= l.tk?.[k] || ""; if (w.zb.cs && l.cl && !z.cs) { n.cl = l.cl; delete n.zb.cs; } return n;
+/** Remplit ce qui manque avec une étiquette lue, devant ou derrière. Ce qui est noté ne change jamais ; une contenance seulement supposée, ou une valeur trouvée en ligne, si. web : la lecture vient elle-même du web. */
+export function completerBoisson(w, l, web = false) {
+  const V = w.zb.wb?.v || {}, libre = (k, x) => !x || !web && V[k] === String(x);
+  const z = l.zb?.g === w.zb.g ? l.zb : {}, n = { ...w, zb: { ...w.zb }, r: w.r || l.r || "", tk: { ...w.tk }, vg: { ...w.vg, nom: l.vg?.nom && libre("vn", w.vg?.nom) ? l.vg.nom : w.vg?.nom || "" } };
+  if (l.r && libre("r", w.r)) n.r = l.r;
+  if (z.t && z.t !== "autre" && (n.zb.t === "autre" || libre("t", n.zb.t))) n.zb.t = z.t; for (const k of ["p", "i", "m", "ar"]) if (z[k] && libre(k, n.zb[k])) n.zb[k] = z[k];
+  for (const k of ["deg", "srv"]) n.tk[k] = l.tk?.[k] && libre(k, n.tk[k]) ? l.tk[k] : n.tk[k] || ""; if (w.zb.cs && l.cl && !z.cs) { n.cl = l.cl; delete n.zb.cs; } return n;
 }
 /** Ce qu'une lecture vient d'apporter, en mots, pour le dire. */
 export const apports = (a, b) => [["style", a.zb.t !== b.zb.t], ["degré", a.tk?.deg !== b.tk?.deg], ["contenance", !!a.zb.cs && !b.zb.cs], ["amertume", a.zb.i !== b.zb.i || a.zb.m !== b.zb.m], ["arômes", a.zb.ar !== b.zb.ar], ["date", a.zb.p !== b.zb.p], [a.zb.g === "b" ? "brasserie" : "producteur", a.vg?.nom !== b.vg?.nom], ["origine", a.r !== b.r]].filter(x => x[1]).map(x => x[0]);

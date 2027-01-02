@@ -16,7 +16,7 @@ import { bip, preparerSon } from "./son.js";
 import { lireQr } from "./qr.js";
 import { genre, sorte, boissonSure, devine, completerBoisson, apports as gagne } from "./boissons.js";
 import { questions, enAttente, accepter as corriger, refuser } from "./doutes.js";
-import { lireEtiquette, lireDos, trierPhotos, situer, decrire, chercher, estimer, synthese, nommer, prixDansPages, idees } from "./ia.js";
+import { lireEtiquette, lireDos, trierPhotos, situer, decrire, chercher, estimer, synthese, nommer, prixDansPages, releverBoisson, idees } from "./ia.js";
 import { ressemblances, codes, code13, saitFilmer } from "./reconnaitre.js";
 import { pointer, lieux, bilan, freres } from "./inventaire.js";
 import { suggerer } from "./rangement.js";
@@ -24,6 +24,7 @@ import { habiller } from "./saison.js";
 import { repartir, toutPlacer } from "./rangement.js";
 import { lireRelais, nouveauJeton, script, appeler, pages, pageQr, versionScript, VERSION_SCRIPT, PANNES } from "./relais.js";
 import { rassembler } from "./collecte.js";
+import { manque, tri, prouver, poserWeb, pagesBoisson } from "./brasseur.js";
 import { nettoyer, parleDe } from "./memevin.js";
 import * as resas from "./reservations.js";
 import { deduire, socle } from "./appellations.js";
@@ -468,8 +469,19 @@ function verifierPages() {
 }
 /** À l'ajout d'un vin, la fiche se remplit en silence : d'abord sans réseau, puis avec l'IA.
     Si l'IA n'est pas disponible, le vin attend dans R.suite et l'appli réessaie d'elle-même. */
+/** Bière ou autre boisson : une recherche, puis les cases vides se remplissent. L'étiquette garde toujours le dernier mot. */
+async function chercherBoisson(id, seul) {
+  const conf = lireRelais(etat.reg.rl?.v), w = C.vin(id); if (!w?.zb || E.cherche || !conf || !cle() || !navigator.onLine || R.demo) return null;
+  if (!((await verifierScript()) >= 4)) { if (!seul) dit("Il faut d'abord recoller le nouveau script : Compte, « Recherche en ligne »."); return null; }
+  E.cherche = id; const ici = () => route().join("-") === "vin-" + id && !saisie(); if (ici()) dessiner(); let x = null, K = [], u;
+  try { const L = tri(w, await pagesBoisson(conf, w, { jours: seul ? 30 : 1 })), D = await releverBoisson(w, L, cle()), a = C.vin(id); if (a?.zb) { const n = poserWeb(a, prouver(a, L, D)); K = gagne(a, n); u = C.poser([["vins", n]]); } }
+  catch (e) { x = e; if (e.message === "relais") x.dite = PANNES[e.relais] || PANNES.panne; }
+  E.cherche = ""; if (ici()) dessiner(); if (x) { if (!seul) x.dite ? dit(x.dite) : expliquer(x, () => chercherBoisson(id)); return null; }
+  if (ici()) dit(K.length ? `Trouvé en ligne : ${K.join(", ")}.` : seul ? "Rien de sûr trouvé en ligne." : "Rien de plus, ou rien de sûr, en ligne.", K.length ? u : undefined); return K;
+}
 function ficheAuto(id, refaire = 0) {
-  const w = C.vin(id); if (!w || w.todo || w.zb) return; /* les recherches de l'IA sont faites pour le vin */ const h = enrichir(w); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
+  const w = C.vin(id); if (w?.zb && !w.todo && !w.zb.wb && manque(w)) { const tour = n => setTimeout(() => { const b = C.vin(id); if (!b?.zb || b.zb.wb || !manque(b)) return; if (E.cherche || saisie()) { if (n) tour(n - 1); } else chercherBoisson(id, 1); }, 8000); tour(20); } /* le temps de lire le dos, et une à la fois */
+  if (!w || w.todo || w.zb) return; /* la suite est faite pour le vin */ const h = enrichir(w); if (JSON.stringify(h) !== JSON.stringify(w)) C.poser([["vins", h]]);
   if (R.demo) return; garderReglages({ suite: [...(R.suite || []).filter(x => x.id !== id), { id, n: 0, ...(refaire ? { r: refaire } : {}) }].slice(-200) }); if (R.suiteApres > Date.now() + 2 * 6e4) return; garderReglages({ suiteApres: 0 }); viderSuite();
 }
 /** Un lot : plusieurs vins à chercher, gardé sur l'appareil. Il se met en pause, reprend seul, et ne refait jamais ce qui est fait. */
@@ -1068,6 +1080,7 @@ const A = {
       if (navigator.share) { await navigator.share(o); dit("Message envoyé."); } else { await navigator.clipboard.writeText(texte); dit("Message copié."); }
     } catch (e) { dit(e.name === "AbortError" ? "Envoi annulé." : "Le partage n'a pas marché. Réessaie."); }
   },
+  chercherBoisson(d) { chercherBoisson(d.id); },
   async chercher(d) {
     if (E.cherche) return; E.cherche = d.id; E.apport = null; dessiner(); let r, x; const a = C.vin(d.id);
     try { r = await completer(d.id); } catch (e) { x = e; }

@@ -40,6 +40,12 @@ export async function rassembler(conf, w, v, { jours = GARDE, mem = memoire, dem
   x = { ...x, fini: 1 }; await retenir(mem, w.id, x); return rendre(x);
 }
 
+/** Une seule question, pour ce qui n'est pas du vin. Les pages déjà payées resservent. */
+export async function chercherPages(conf, w, x, { jours = GARDE, mem = memoire, demander = questionner } = {}) {
+  const k = `${w.zb?.g}|${w.n}`; let d = null; try { d = (await mem.lire())?.[w.id]; } catch { } if (d?.k === k && d.d > Date.now() - jours * JOUR) return d.L;
+  const L = await demander(conf, x); await retenir(mem, w.id, { k, d: Date.now(), L, v: 4, fini: 1 }); return L;
+}
+
 const plat = s => norm(String(s || "")).replace(/[^a-z0-9]+/g, " ").trim();
 /** Un résumé, pas une copie : jamais six mots de suite pris dans la page. */
 export const recopie = (t, page) => { const M = plat(t).split(" "), P = ` ${plat(page)} `; for (let i = 0; i + 6 <= M.length; i++) if (P.includes(` ${M.slice(i, i + 6).join(" ")} `)) return true; return false; };
