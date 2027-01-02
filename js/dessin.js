@@ -16,6 +16,7 @@ export const I = {
   couvert: '<path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18M17.5 3c-2.2 1.5-3 4-3 8h3zM17.5 11v10"/>', etiquette: '<path d="M3 12V4h8l10 10-7.5 7.5z"/><circle cx="7.5" cy="8.5" r="1.2"/>', barres3: '<path d="M4 20h16M6.5 16v-3M12 16V9M17.5 16V4"/>', liste: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   panier: '<path d="M3 4h2.5L8 15h10l2.2-8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="16.5" cy="19.5" r="1.3"/>', code: '<path d="M4 5v14M8 5v14M11 5v14M15 5v14M17.5 5v14M20.5 5v14"/>', raisin: '<path d="M12 6.5V3c2 0 3.5.8 4.2 2.3"/><circle cx="8" cy="9" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="16" cy="9" r="2"/><circle cx="10" cy="13" r="2"/><circle cx="14" cy="13" r="2"/><circle cx="12" cy="17" r="2"/>',
   ampoule: '<path d="M9 18h6M10 21h4M9.5 15.5c0-1-.4-1.7-1.2-2.5a5.7 5.7 0 1 1 7.4 0c-.8.8-1.2 1.5-1.2 2.5z"/>', texte: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>', verre: '<path d="M7.5 3h9l.5 5a5 5 0 0 1-10 0zM12 13v7.5M8.5 20.5h7"/>', lieu: '<path d="M12 21c-4-4.5-6.5-7.5-6.5-11a6.5 6.5 0 0 1 13 0c0 3.5-2.5 6.5-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  tumbler: '<path d="M5 5h14l-1.4 15H6.4zM5.7 12h12.6M9.5 14.5h3.5V18H9.5z"/>',
   choppe: '<path d="M5 8.5h11V20H5zM16 11h2.5a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H16M8.7 12.5v4M12.3 12.5v4M5 8.5a2.6 2.6 0 0 1 1.5-4.3 3.5 3.5 0 0 1 6-.5A2.6 2.6 0 0 1 16 8.5"/>', pomme: '<path d="M12 7.5c-2-1.6-6.5-1.4-7.2 3C4 15.5 7.5 21 9.8 21c1 0 1.3-.5 2.2-.5s1.2.5 2.2.5c2.3 0 5.8-5.5 5-10.5-.7-4.4-5.2-4.6-7.2-3zM12 7.5c0-2.5 1-4 3-4.7"/>',
   croix: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', partage: '<circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="M8.3 10.7l6.9-3.9M8.3 13.3l6.9 3.9"/>', externe: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>', etincelle: '<path d="M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5M16.5 18.5h5"/>',
   loupe: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>', barres: '<path d="M5 20v-7M12 20V5M19 20V10M3 20h18"/>', magasin: '<path d="M4.5 11v9h15v-9M3 9l2-5h14l2 5c0 1.3-1.2 2.3-3 2.3S15 10.3 15 9c0 1.3-1.2 2.3-3 2.3S9 10.3 9 9c0 1.3-1.2 2.3-3 2.3S3 10.3 3 9zM10 20v-5h4v5"/>', bulle: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
@@ -34,12 +35,13 @@ export const FORMES = {
   provencale: ["M41 6h18v58c0 20 22 28 22 54 0 20-5 30-5 52 0 20 4 38 4 60q0 12-9 12H29q-9 0-9-12c0-22 4-40 4-60 0-22-5-32-5-52 0-26 22-34 22-54z", 23, 54],
   porto: ["M39 6h22v24c0 6 4 8 4 18s-4 12-4 20c0 12 20 10 20 26v138q0 10-9 10H28q-9 0-9-10V94c0-16 20-14 20-26 0-8-4-10-4-20s4-12 4-18z", 19, 62],
   biere: ["M42 24h16v50c0 26 20 30 20 54v104q0 8-8 8H30q-8 0-8-8V128c0-24 20-28 20-54z", 22, 56],
-  clavelin: ["M40 6h20v56c0 8 24 6 24 22v150q0 8-8 8H24q-8 0-8-8V84c0-16 24-14 24-22z", 16, 68]
+  clavelin: ["M40 6h20v56c0 8 24 6 24 22v150q0 8-8 8H24q-8 0-8-8V84c0-16 24-14 24-22z", 16, 68],
+  spiritueux: ["M40 22h20v40c0 12 26 14 26 30v136q0 10-10 10H24q-10 0-10-10V92c0-16 26-18 26-30z", 14, 72]
 };
 /** Forme habituelle d'un vin, d'après son type, son appellation, sa région puis son cépage. Un repère pour l'œil, pas la vraie bouteille. */
 export function forme(w) {
   const n = " " + norm([w.n, w.tk?.app, w.r].join(" ")).replace(/[^a-z0-9]+/g, " ") + " ", c = norm(w.tk?.cep || w.dos?.cep || "").split(/,|;| et /)[0], a = x => new RegExp(` (?:${x})`).test(n);
-  if (w.zb) return sorte(w).f || (w.zb.g === "b" ? "biere" : "bordelaise");
+  if (w.zb) return sorte(w).f || ({ b: "biere", s: "spiritueux" }[w.zb.g] || "bordelaise");
   if (w.c === "S") return "champenoise";
   if (a("vin jaune|chateau chalon")) return "clavelin";
   if (a("porto |maury|banyuls|rivesaltes|madere|madeira|xeres|jerez|sherry|marsala|mas amiel vintage") && "D".includes(w.c || "-")) return "porto";
@@ -54,7 +56,7 @@ export function forme(w) {
 
 export function bouteille(w, mini, vb = "10 0 80 246") {
   const f = forme(w), [d, ex, el] = FORMES[f], bulles = f === "champenoise";
-  const verre = w.zb ? w.zb.g === "b" ? "#5a3216" : "#3b4a2c" : { B: "#b9bd62", P: "#ee93aa", O: "#d98636", D: "#4d2412" }[w.c] || "#26382b", cap = teinte(w), id = "b" + w.id + (mini ? "m" : ""), h = f === "biere" ? 34 : bulles ? 66 : f === "porto" ? 30 : 44;
+  const verre = w.zb ? { b: "#5a3216", s: "#7a4a1e" }[w.zb.g] || "#3b4a2c" : { B: "#b9bd62", P: "#ee93aa", O: "#d98636", D: "#4d2412" }[w.c] || "#26382b", cap = teinte(w), id = "b" + w.id + (mini ? "m" : ""), h = f === "biere" ? 34 : f === "spiritueux" ? 46 : bulles ? 66 : f === "porto" ? 30 : 44;
   const lignes = [""];
   if (!w.ph && !mini) for (const x of w.n.replace(/ [–-] /g, " ").replace(/(\S{6,}-)(?=\S{5})/g, "$1 ").split(" ")) { const l = lignes.length - 1; if ((lignes[l] + " " + x).trim().length > 12 && lignes[l]) lignes.push(x); else lignes[l] = (lignes[l] + " " + x).trim(); }
   const t = lignes.slice(0, 4);
@@ -71,7 +73,7 @@ export function casier(r, u, o, grand) {
   for (let y = 0; y < r.rows; y++) for (let x = 0; x < r.cols; x++) {
     const k = `${r.id}:${x}:${y}`, b = o.plan[k], w = b && o.vin(b.w), cx = (x + .5) * u, cy = (y + .5) * u; let g;
     if (w) {
-      const verre = w.zb?.g === "b" ? "#6b3d1c" : { B: "#8f9550", P: "#c96a84", O: "#a8622a" }[w.c] || "#33493a";
+      const verre = w.zb?.g === "b" ? "#6b3d1c" : w.zb?.g === "s" ? "#8a5522" : { B: "#8f9550", P: "#c96a84", O: "#a8622a" }[w.c] || "#33493a";
       g = `<g${o.allume(w) ? "" : ' class="dim"'}><circle cx="${cx}" cy="${cy}" r="${u * .41}" fill="${verre}"/><path d="M${cx - u * .3} ${cy - u * .12}A${u * .33} ${u * .33} 0 0 1 ${cx} ${cy - u * .33}" stroke="#fff" stroke-opacity=".5" stroke-width="${u * .05}" fill="none" stroke-linecap="round"/><circle cx="${cx + u * .02}" cy="${cy + u * .04}" r="${u * .26}" fill="#000" opacity=".35"/><circle cx="${cx}" cy="${cy}" r="${u * .24}" fill="${teinte(w)}"/><circle cx="${cx - u * .03}" cy="${cy - u * .03}" r="${u * .18}" fill="#fff" opacity=".16"/>${grand && w.y ? `<text x="${cx}" y="${cy + 4.8}" text-anchor="middle" font-family="Figtree,sans-serif" font-size="${Math.min(13.5, u * .27)}" font-weight="700" fill="${"BSPO".includes(w.c || "-") ? "#2a0a18" : "#fff"}">${String(w.y).slice(2)}</text>` : ""}</g>`;
     } else g = `<circle cx="${cx}" cy="${cy}" r="${u * .36}" fill="#fff" opacity="${o.porte && grand ? .28 : .07}"/>` + (o.porte && grand ? `<path d="M${cx - u * .12} ${cy}h${u * .24}M${cx} ${cy - u * .12}v${u * .24}" stroke="#dcea5a" stroke-width="3" stroke-linecap="round"/>` : "");
     if (o.ring === k) g += `<circle class="ring" cx="${cx}" cy="${cy}" r="${u * .45}" fill="none" stroke="#dcea5a" stroke-width="${u * .08}"/>`;
